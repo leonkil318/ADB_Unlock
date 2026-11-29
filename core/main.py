@@ -141,10 +141,10 @@ def run_quick_unlock():
     """Runs quick unlock for cars with existing ADB after dealer 2.1.4.5+, 2.2.0 or GMC update."""
     clear_screen()
     print_banner()
-    print(f"\n{C_CYAN}{C_BOLD}[*] ПУНКТ 1: СНЯТИЕ ЗАЩИТЫ УСТАНОВКИ (УНИВЕРСАЛЬНО ПОД ЛЮБУЮ ПРОШИВКУ){C_RESET}\n")
-    print(f"{C_GREEN}{C_BOLD}ℹ️  Это официальный скрипт адаптации GeelyTune (после обновления GMC / 2.2.0)!{C_RESET}")
-    print(f"{C_WHITE}Он ОБЯЗАТЕЛЕН после обновления блоков у дилера перед установкой GeelyTune или софта.{C_RESET}\n")
-    print(f"{C_RED}{C_BOLD}⚠️  ВНИМАНИЕ: ПУНКТ [1] НЕ ОТКРЫВАЕТ ЗАКРЫТЫЙ С ЗАВОДА ПОРТ ADB!{C_RESET}")
+    print(f"\n{C_CYAN}{C_BOLD}[*] ПУНКТ 2: СНЯТИЕ ЗАЩИТЫ ПОСЛЕ ОБНОВЛЕНИЯ У ОД (+ УСТАНОВКА ТУМБЛЕРА){C_RESET}\n")
+    print(f"{C_GREEN}{C_BOLD}ℹ️  Официальный скрипт адаптации после обновления у дилера (2.1.4.5+, 2.2.0, GMC)!{C_RESET}")
+    print(f"{C_WHITE}После дилерского обновления установленный ранее тумблер ADB-Toggle стирается — программа вернёт его.{C_RESET}\n")
+    print(f"{C_RED}{C_BOLD}⚠️  ВНИМАНИЕ: ПУНКТ [2] НЕ ОТКРЫВАЕТ ЗАКРЫТЫЙ С ЗАВОДА ПОРТ ADB!{C_RESET}")
     print(f"{C_YELLOW}Этот пункт предназначен для автомобилей, где ADB УЖЕ НА СВЯЗИ по USB кабелю{C_RESET}")
     print("(например, вы открывали его ранее, либо обновились у дилера с включенным тумблером).\n")
     print(f"{C_GREEN}• Перемычка и сброс настроек НЕ ТРЕБУЮТСЯ!{C_RESET}")
@@ -152,18 +152,18 @@ def run_quick_unlock():
     print("  - На ветке 2.1.3: автоматически применит доверенный ключ Parrot Trust для переключателя;")
     print("  - На ветке 2.1.4.5: глобально отключит защиту Parrot certificates в build.prop;")
     print("  - На ветке 2.2.0 / GMC: изолирует оверлеи в scratch (park) и откроет системные разделы;")
-    print("  - На всех версиях: отключит AutoInstallVerifier и установит переключатель Geely-ADB-Toggle.\n")
-    print(f"{C_GRAY}Если на автомобиле ADB ещё закрыт с завода — вернитесь назад и выберите [2] (Открыть ADB с нуля).{C_RESET}\n")
+    print("  - На всех версиях: отключит AutoInstallVerifier и заново установит тумблер Geely-ADB-Toggle.\n")
+    print(f"{C_GRAY}Если на автомобиле ADB ещё закрыт с завода — вернитесь назад и выберите [1] (Открыть ADB с нуля).{C_RESET}\n")
 
     # Guard: check if vehicle responds over ADB
     if STATE.device_state != "connected":
         code, stdout, _ = run_adb(["get-state"], timeout=2)
         if code != 0 or stdout.strip() != "device":
             print(f"{C_YELLOW}[!] Внимание: автомобиль сейчас не отвечает по ADB.{C_RESET}")
-            print(f"Если ADB закрыт с завода, Пункт [1] не сработает — выберите в меню {C_BOLD}[2] Открыть ADB с нуля{C_RESET}.")
+            print(f"Если ADB закрыт с завода, Пункт [2] не сработает — выберите в меню {C_BOLD}[1] Открыть ADB с нуля{C_RESET}.")
             print("Если ADB уже был открыт, проверьте плотность подключения кабеля USB-A.\n")
 
-    ans = safe_input(f"{C_CYAN}Запустить процедуру снятия защит установки? [Enter - Да, 0 - Назад] > {C_RESET}", default="0").strip()
+    ans = safe_input(f"{C_CYAN}Запустить снятие защиты и установку тумблера? [Enter - Да, 0 - Назад] > {C_RESET}", default="0").strip()
     if ans == "0":
         return
 
@@ -221,7 +221,7 @@ def run_parrot_trust_wizard():
     print(" • Этот инструмент нужен ТОЛЬКО для ранних прошивок (до 2.1.4.5),")
     print("   где проверка Parrot вшита намертво и не имеет глобального выключателя.")
     print(f" • {C_GREEN}Если у вас прошивка 2.1.4.5+ или 2.2.0 — вам это НЕ НУЖНО!{C_RESET}")
-    print("   (используйте пункт [1] в меню, и любые APK будут ставиться без ограничений).\n")
+    print("   (используйте пункт [2] в меню, и любые APK будут ставиться без ограничений).\n")
 
     # Look for any apk files in workspace or core
     found_apks = []
@@ -353,10 +353,10 @@ def main():
 
         if choice == "1":
             play_sound("step")
-            run_quick_unlock()
+            run_full_wizard()
         elif choice == "2":
             play_sound("step")
-            run_full_wizard()
+            run_quick_unlock()
         elif choice == "3":
             play_sound("step")
             run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ")
