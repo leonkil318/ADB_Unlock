@@ -71,6 +71,26 @@ def safe_input(prompt, default=""):
 
 def run_full_wizard():
     """Runs the wizard for initial ADB unlock with factory reset."""
+    # Guard against accidentally wiping existing ADB via Factory Reset
+    code_chk, out_chk, _ = run_adb(["get-state"], timeout=2)
+    if STATE.device_state == "connected" or (code_chk == 0 and out_chk.strip() == "device"):
+        clear_screen()
+        print_banner()
+        print(f"\n{C_GREEN}{C_BOLD}[OK] ВНИМАНИЕ: ПОРТ ADB НА АВТОМОБИЛЕ УЖЕ ОТКРЫТ И ОТВЕЧАЕТ!{C_RESET}\n")
+        print(f"{C_RED}{C_BOLD}⚠️  НЕ ДЕЛАЙТЕ СБРОС НАСТРОЕК (FACTORY RESET) БЕЗ НЕОБХОДИМОСТИ!{C_RESET}")
+        print(f"{C_WHITE}Сброс настроек сотрёт постоянный флаг ADB (особенно опасно на 2.2.0 или без перемычки).{C_RESET}\n")
+        print(f"Вам НЕ нужен Пункт [1] (перемычка и сброс). Достаточно сразу выполнить {C_GREEN}Пункт [2]{C_RESET}:")
+        print("он снимет защиту установки, отключит верификатор и установит тумблер ADB-Toggle.\n")
+        print(f" {C_GREEN}{C_BOLD}[1]{C_RESET} Перейти к снятию защиты и установке тумблера (Пункт 2 — безопасно, без сброса)")
+        print(f" {C_YELLOW}[2]{C_RESET} Всё равно продолжить открытие с нуля (только если знаете, что делаете)")
+        print(f" {C_GRAY}[0]{C_RESET} Назад в главное меню\n")
+        g_ans = safe_input(f"{C_CYAN}Выберите действие [1, 2, 0] > {C_RESET}", default="1").strip()
+        if g_ans == "1":
+            run_quick_unlock()
+            return
+        elif g_ans != "2":
+            return
+
     clear_screen()
     print_banner()
     print(f"\n{C_CYAN}{C_BOLD}[*] СЦЕНАРИЙ: ПЕРВОНАЧАЛЬНАЯ РАЗБЛОКИРОВКА ADB С НУЛЯ{C_RESET}\n")
