@@ -781,23 +781,50 @@ def ensure_root(timeout=60):
     or drops root privileges on newer 2.2.0 / GMC firmwares.
     Matches gt_root logic from the official GeelyTune unlock scripts.
     """
-    code_r, out_r, _ = run_adb(["root"], timeout=10)
-    time.sleep(1)
-    run_adb(["wait-for-device"], timeout=5)
+    # 0. Fast check: maybe we already have root
+    code_id, out_id, _ = run_adb(["shell", "id", "-u"], timeout=5)
+    if code_id == 0 and out_id.strip() == "0":
+        return True
+
+    # 1. Standard adb root attempt (safe for 2.1.4.x and 2.1.3)
+    code_r, out_r, err_r = run_adb(["root"], timeout=10)
+    combined_r = f"{out_r} {err_r}".lower()
+    time.sleep(2.5)
+    run_adb(["wait-for-device"], timeout=8)
 
     code_id, out_id, _ = run_adb(["shell", "id", "-u"], timeout=5)
     if code_id == 0 and out_id.strip() == "0":
         return True
 
-    # If UID != 0 or adbd cannot run as root directly, retry loop with service restart
+    # 2. Retry loop: avoid spamming ctl.restart adbd while device is offline or settling
     start_time = time.time()
     iteration = 0
     while time.time() - start_time < timeout:
         if STATE.stop_worker:
             return False
-        if iteration % 8 == 0:
+
+        # Ensure device is online before trying root escalation
+        c_st, out_st, _ = run_adb(["get-state"], timeout=3)
+        if c_st != 0 or out_st.strip() != "device":
+            time.sleep(1.5)
+            iteration += 1
+            continue
+
+        code_id, out_id, _ = run_adb(["shell", "id", "-u"], timeout=5)
+        if code_id == 0 and out_id.strip() == "0":
+            return True
+
+        if "cannot run as root" in combined_r or iteration >= 2:
+            # 2.2.0 / stubborn adbd fallback: setprop + restart adbd, then wait for reconnect
             run_adb(["shell", "setprop service.adb.root 1; setprop ctl.restart adbd"], timeout=5)
-        time.sleep(1)
+            time.sleep(3)
+            run_adb(["wait-for-device"], timeout=8)
+        else:
+            code_r, out_r, err_r = run_adb(["root"], timeout=8)
+            combined_r = f"{out_r} {err_r}".lower()
+            time.sleep(2.5)
+            run_adb(["wait-for-device"], timeout=6)
+
         code_id, out_id, _ = run_adb(["shell", "id", "-u"], timeout=5)
         if code_id == 0 and out_id.strip() == "0":
             return True
@@ -1232,34 +1259,47 @@ def worker_unlock_and_install():
                             time.sleep(3)
                             continue
                     reboot_ok = True
-                    STATE.log("✅ Экран автомобиля включился и успешно загрузился! Продолжаем выполнение процедур...", "success")
+                    STATE.log("✅ Экран автомобиля включился и успешно загрузился! Ждём стабилизации USB и продолжаем...", "success")
+                    time.sleep(3)
                     break
                 time.sleep(3)
             if not reboot_ok or STATE.stop_worker:
                 return
-            ensure_root(timeout=60)
+            if not ensure_root(timeout=60):
+                STATE.log("⚠️ Связь или root-права не восстановились сразу после перезагрузки. Перезапускаем службу ADB...", "warning")
+                reclaim_adb_connection(retries=3, delay=1.0)
+                if not ensure_root(timeout=30):
+                    title, reason, steps = humanize_adb_error("no devices/emulators found", context="Потеряна связь с ГУ после перезагрузки")
+                    STATE.set_error(title, reason, steps, raw="ensure_root failed after GT:REBOOT")
+                    return
             run_adb(["wait-for-device"], timeout=10)
         else:
-            # Check if device was in the middle of unexpected reboot
+            # Check if device was in the middle of unexpected reboot or USB drop
             code_st, out_st, _ = run_adb(["get-state"], timeout=2)
             if code_st != 0 or out_st.strip() != "device":
-                STATE.set_status("working", "ГУ ушло в перезагрузку (экран погас, это норма!). Ждём...", 4)
-                STATE.log("⚠️ Экран автомобиля ушел в перезагрузку. Ожидаем включения мультимедиа (около 1.5 - 2 мин)...", "warning")
+                STATE.set_status("working", "Связь с ГУ прервалась (возможна перезагрузка). Ожидаем...", 4)
+                STATE.log("⚠️ Связь с экраном автомобиля временно прервалась. Ожидаем восстановления (до 90 сек)...", "warning")
                 reboot_start = time.time()
                 recovered = False
-                while not STATE.stop_worker and (time.time() - reboot_start < 240):
+                reclaim_tried = False
+                while not STATE.stop_worker and (time.time() - reboot_start < 90):
+                    if not reclaim_tried and (time.time() - reboot_start > 15):
+                        reclaim_tried = True
+                        reclaim_adb_connection(retries=2, delay=1.0)
                     c, b_out, _ = run_adb(["shell", "getprop", "sys.boot_completed"], timeout=5)
                     if c == 0 and b_out.strip() == "1":
                         recovered = True
-                        STATE.log("✅ Экран авто снова включился и загрузился! Продолжаем настройку...", "success")
+                        STATE.log("✅ Экран авто снова на связи! Продолжаем настройку...", "success")
+                        time.sleep(2)
                         ensure_root(timeout=30)
                         break
                     time.sleep(3)
                 if recovered:
                     continue
 
-            title, reason, steps = humanize_adb_error(out, context="Непредвиденный ответ скрипта разблокировки")
-            STATE.set_error(title, reason, steps, raw=out)
+            err_input = out.strip() if out and out.strip() else "no devices/emulators found"
+            title, reason, steps = humanize_adb_error(err_input, context="Непредвиденный ответ скрипта разблокировки")
+            STATE.set_error(title, reason, steps, raw=out or "empty output / device disconnected")
             return
 
     if not unlocked_ok:
@@ -1287,22 +1327,33 @@ def worker_unlock_and_install():
     # Install Toggle APK if not already installed
     _, toggle_check, _ = run_adb(["shell", "pm", "list", "packages"], timeout=5)
     already_installed = any(pkg in (toggle_check or "") for pkg in ["com.yahooeu2k.ex5.adbtoggle", "com.geely.adbtoggle", "adbtoggle", "geelyadbtoggle"])
+    toggle_ok = already_installed
 
     if already_installed:
         STATE.log("📱 Переключатель Geely-ADB-Toggle уже установлен на ГУ. Пропускаем повторную установку.", "success")
     elif os.path.isfile(apk_file):
         STATE.log("📱 Установка приложения Geely-ADB-Toggle на экран мультимедиа...", "cmd")
         STATE.log("💡 Для чего оно нужно: этот удобный тумблер в меню авто позволит вам в один клик переключать USB-разъем между обычной флешкой с музыкой и кабелем отладки.", "info")
+        run_adb(["shell", "settings", "put", "global", "verifier_verify_adb_installs", "0"], timeout=5)
         code, out, err = run_adb(["install", "-r", "--user", "10", apk_file], timeout=60)
         if code == 0 and "Success" in out:
+            toggle_ok = True
             STATE.log("✅ Приложение Geely-ADB-Toggle успешно установлено в профиль пользователя!", "success")
         else:
             STATE.log(f"Установка в профиль 10 вернула: {out} {err}. Пробуем стандартную установку...", "warning")
-            code2, out2, _ = run_adb(["install", "-r", apk_file], timeout=60)
-            if "Success" in out2:
+            code2, out2, err2 = run_adb(["install", "-r", apk_file], timeout=60)
+            combined2 = f"{out2} {err2}".strip()
+            if "Success" in combined2:
+                toggle_ok = True
                 STATE.log("✅ Приложение Geely-ADB-Toggle успешно установлено!", "success")
+            elif "NO_CERTIFICATES" in combined2.upper():
+                STATE.log("⚠️ Система требует доверенный сертификат для переключателя — автоматически применяем Parrot Trust...", "warning")
+                worker_install_via_parrot_trust(apk_file, "Geely-ADB-Toggle-1.1.0")
+                if STATE.status == "error":
+                    return
+                toggle_ok = True
             else:
-                STATE.log(f"Предупреждение при установке APK: {out2}", "warning")
+                STATE.log(f"Предупреждение при установке APK: {combined2}", "warning")
     else:
         STATE.log("APK-файл переключателя не найден в папке core, пропускаем установку переключателя", "warning")
 
@@ -1323,7 +1374,7 @@ def worker_unlock_and_install():
         STATE.last_test["parrot_locked"] = final_parrot_locked
         STATE.last_test["parrot_status_desc"] = "disabled" if parrot_check.strip().lower() == "false" else ("absent" if not parrot_check.strip() else "locked")
         STATE.last_test["verifier_active"] = final_verifier_active
-        STATE.last_test["toggle_installed"] = True
+        STATE.last_test["toggle_installed"] = toggle_ok
         STATE.last_test["needs_unlock"] = False
         STATE.last_test["recommendation"] = "ready"
         STATE.last_test["message"] = "ГУ полностью разблокировано!"
@@ -1339,7 +1390,7 @@ def worker_unlock_and_install():
             "parrot_locked": final_parrot_locked,
             "parrot_status_desc": "absent" if not parrot_check.strip() else "disabled",
             "verifier_active": final_verifier_active,
-            "toggle_installed": True,
+            "toggle_installed": toggle_ok,
             "needs_unlock": False,
             "recommendation": "ready",
             "message": "ГУ полностью разблокировано!"
