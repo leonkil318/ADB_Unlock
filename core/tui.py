@@ -785,8 +785,8 @@ def render_browser_session_screen(url, site_name, is_geelytune=False):
 
     # 1. USB Port status box
     box_top(f"ВЕБ-РЕЖИМ: {site_name.upper()}", C_GREEN)
-    box_wrap(f"[OK] Служба ADB остановлена (adb kill-server выполнен автоматически).", C_GREEN, C_GREEN)
-    box_wrap(f"[OK] USB-порт полностью свободен и передан браузеру (WebUSB).", C_GREEN, C_GREEN)
+    box_wrap("[OK] Служба ADB остановлена (adb kill-server выполнен автоматически).", C_GREEN, C_GREEN)
+    box_wrap("[OK] USB-порт полностью свободен и передан браузеру (WebUSB).", C_GREEN, C_GREEN)
     box_wrap(f"Адрес: {url}", C_CYAN, C_GREEN)
     box_end(C_GREEN)
 
@@ -818,8 +818,9 @@ def render_browser_session_screen(url, site_name, is_geelytune=False):
         box_end(C_CYAN)
 
     # 3. Return instructions
-    box_top("ВОЗВРАТ В ПРОГРАММУ", C_GRAY)
-    box_wrap("После завершения работы на сайте ЗАКРОЙТЕ вкладку браузера (или нажмите «Отключиться»), чтобы браузер отпустил USB-порт.", C_WHITE, C_GRAY)
+    box_top("ДАЛЬНЕЙШИЕ ДЕЙСТВИЯ", C_GRAY)
+    box_wrap("1. Нажмите [1], чтобы открыть сайт в браузере (USB-порт уже свободен для WebUSB).", C_WHITE, C_GRAY)
+    box_wrap("2. После завершения работы на сайте ЗАКРОЙТЕ вкладку браузера (или нажмите «Отключиться») и нажмите [2], чтобы вернуться в меню и перехватить ADB.", C_WHITE, C_GRAY)
     box_end(C_GRAY)
     scroll_to_top()
 

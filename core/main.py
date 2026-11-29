@@ -274,12 +274,25 @@ def handle_browser_session(url, site_name, is_geelytune=False):
     """
     play_sound("step")
     stop_adb_server()
-    webbrowser.open(url)
-    STATE.log(f"Служба ADB остановлена. Открыт {site_name}: {url}", "success")
+    STATE.log(f"Служба ADB остановлена. Подготовка к {site_name}: {url}", "success")
     render_browser_session_screen(url, site_name, is_geelytune=is_geelytune)
 
+    site_label = "GeelyTune (ГТ)" if is_geelytune else site_name
     while True:
-        safe_input(f"{C_CYAN}Когда закончите работу в браузере, нажмите Enter для возврата и перехвата ADB...{C_RESET}")
+        print(f"  {C_GREEN}{C_BOLD}[1]{C_RESET} Перейти на сайт {site_label} (открыть в браузере)")
+        print(f"  {C_CYAN}{C_BOLD}[2]{C_RESET} Вернуться назад в меню и перехватить ADB")
+        act = safe_input(f"\n{C_CYAN}Выберите действие [1-2] > {C_RESET}", default="").strip()
+
+        if act == "1":
+            webbrowser.open(url)
+            STATE.log(f"Открыт сайт {site_name}: {url}", "info")
+            print(f"\n{C_GREEN}[OK] Браузер открыт:{C_RESET} {url}")
+            print(f"{C_GRAY}Когда закончите работу на сайте, закройте вкладку (или нажмите «Отключиться») и выберите [2].{C_RESET}\n")
+            continue
+
+        if act not in ("2", "0"):
+            continue
+
         print(f"\n{C_CYAN}[*] Завершаем работу с браузером и перехватываем управление ADB назад...{C_RESET}")
 
         if reclaim_adb_connection(retries=4, delay=0.8):
