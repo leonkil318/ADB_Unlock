@@ -756,3 +756,71 @@ def render_exit_screen(seconds=5):
     sys.stdout.flush()
     time.sleep(seconds)
 
+
+def render_browser_session_screen(url, site_name, is_geelytune=False):
+    """Renders a clean, structured TUI screen for GeelyTune / EX5 Apps WebUSB browser sessions."""
+    clear_screen()
+    W = get_terminal_width()
+    print_banner(W)
+    inner = W - 4
+
+    def box_top(title_text, color=C_CYAN):
+        t_str = f"┌─ {title_text} "
+        dash = max(2, W - visible_len(t_str) - 1)
+        print(f"{color}{t_str}{'─' * dash}┐{C_RESET}")
+
+    def box_row(text, border_color=C_CYAN):
+        p = pad_box_line(text, inner)
+        print(f"{border_color}│{C_RESET} {p} {border_color}│{C_RESET}")
+
+    def box_wrap(text, color=C_WHITE, border_color=C_CYAN, indent=""):
+        if not text:
+            box_row("", border_color)
+            return
+        for wl in textwrap.wrap(text, width=max(30, inner - 2), subsequent_indent=indent):
+            box_row(f"{color}{wl}{C_RESET}", border_color)
+
+    def box_end(color=C_CYAN):
+        print(f"{color}└{'─' * (W - 2)}┘{C_RESET}\n")
+
+    # 1. USB Port status box
+    box_top(f"ВЕБ-РЕЖИМ: {site_name.upper()}", C_GREEN)
+    box_wrap(f"[OK] Служба ADB остановлена (adb kill-server выполнен автоматически).", C_GREEN, C_GREEN)
+    box_wrap(f"[OK] USB-порт полностью свободен и передан браузеру (WebUSB).", C_GREEN, C_GREEN)
+    box_wrap(f"Адрес: {url}", C_CYAN, C_GREEN)
+    box_end(C_GREEN)
+
+    # 2. Step-by-step instruction tailored to GeelyTune or EX5 Apps
+    if is_geelytune:
+        box_top("ИНСТРУКЦИЯ ПО УСТАНОВКЕ GEELYTUNE НА АВТОМОБИЛЬ", C_CYAN)
+        box_wrap("1. Откройте сайт в браузере Chrome или Edge (Safari/Firefox не поддерживают WebUSB).", C_WHITE, C_CYAN, "   ")
+        box_wrap("2. Включите автомобиль (если экран ГУ уснул — кратковременно нажмите педаль тормоза).", C_WHITE, C_CYAN, "   ")
+        box_wrap("3. На странице нажмите синюю кнопку «Подключить автомобиль» и выберите ГУ в окне браузера.", C_CYAN + C_BOLD, C_CYAN, "   ")
+        box_wrap("4. Установите помощник ГУ и нужные вам твики прямо из интерфейса сайта.", C_WHITE, C_CYAN, "   ")
+        box_wrap("", C_WHITE, C_CYAN)
+        box_wrap("Для ранних прошивок (< 2.1.4.5): при появлении красного окна нажмите на сайте «Разрешить GeelyTune на этой прошивке» -> «Попробовать снова».", C_YELLOW, C_CYAN, "   ")
+        box_end(C_CYAN)
+
+        box_top("ВАЖНОЕ ПРАВИЛО ПО ИЗВЛЕЧЕНИЮ ПЕРЕМЫЧКИ (ЕСЛИ ОТКРЫВАЛИ С НУЛЯ)", C_YELLOW)
+        box_wrap("Если вы открывали ADB через пункт [1] — сервисная перемычка всё ещё остаётся в разъёме.", C_WHITE, C_YELLOW)
+        box_wrap("ТОЛЬКО ПОСЛЕ установки GeelyTune и всех нужных твиков:", C_GREEN + C_BOLD, C_YELLOW)
+        box_wrap("  1) Выключите питание автомобиля через меню экрана ГУ («Выключить питание»).", C_WHITE, C_YELLOW, "     ")
+        box_wrap("  2) Подождите 1 минуту до полного погасания экрана и обесточивания блоков.", C_WHITE, C_YELLOW, "     ")
+        box_wrap("  3) Аккуратно извлеките перемычку из разъёма и соберите панель.", C_WHITE, C_YELLOW, "     ")
+        box_end(C_YELLOW)
+    else:
+        box_top("ИНСТРУКЦИЯ ПО КАТАЛОГУ EX5 APPS (@WINGUS)", C_CYAN)
+        box_wrap("1. Откройте сайт в браузере Chrome или Edge и нажмите кнопку подключения к авто.", C_WHITE, C_CYAN, "   ")
+        box_wrap("2. Убедитесь, что питание автомобиля включено (при засыпании — нажмите педаль тормоза).", C_WHITE, C_CYAN, "   ")
+        box_wrap("3. Выберите нужные приложения и устанавливайте их прямо из браузера.", C_WHITE, C_CYAN, "   ")
+        box_wrap("", C_WHITE, C_CYAN)
+        box_wrap("Для ранних прошивок (< 2.1.4.5): при ошибке подписи Parrot скачайте APK на ПК и установите его через пункт [T] нашего меню.", C_YELLOW, C_CYAN, "   ")
+        box_end(C_CYAN)
+
+    # 3. Return instructions
+    box_top("ВОЗВРАТ В ПРОГРАММУ", C_GRAY)
+    box_wrap("После завершения работы на сайте ЗАКРОЙТЕ вкладку браузера (или нажмите «Отключиться»), чтобы браузер отпустил USB-порт.", C_WHITE, C_GRAY)
+    box_end(C_GRAY)
+    scroll_to_top()
+
+

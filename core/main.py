@@ -40,6 +40,7 @@ from tui import (
     render_help_screen,
     render_author_disclaimer,
     render_exit_screen,
+    render_browser_session_screen,
     C_RESET,
     C_BOLD,
     C_CYAN,
@@ -266,25 +267,16 @@ def run_parrot_trust_wizard():
     )
 
 
-def handle_browser_session(url, site_name, tips=""):
+def handle_browser_session(url, site_name, is_geelytune=False):
     """
     Handles launching a browser WebUSB tool, pausing ADB to free the USB port,
     and reliably reclaiming the ADB connection when the user returns.
     """
     play_sound("step")
-    print(f"\n{C_CYAN}Освобождаем USB-разъём (завершаем фоновые процессы adb.exe)...{C_RESET}")
     stop_adb_server()
     webbrowser.open(url)
     STATE.log(f"Служба ADB остановлена. Открыт {site_name}: {url}", "success")
-    print(f"\n{C_GREEN}{C_BOLD}[OK] Фоновая служба ADB остановлена! Порт свободен для браузера (WebUSB).{C_RESET}")
-    print(f"{C_WHITE}В браузере открылся {site_name}.{C_RESET}")
-    print(f"{C_YELLOW}Пока вы работаете в браузере, программа ждёт и НЕ занимает USB-порт.{C_RESET}\n")
-    if tips:
-        print(tips)
-
-    print(f"{C_CYAN}{C_BOLD}ВАЖНО ПЕРЕД ВОЗВРАТОМ В ПРОГРАММУ:{C_RESET}")
-    print(f"После завершения работы на сайте {C_YELLOW}закройте вкладку браузера{C_RESET} или нажмите на сайте кнопку {C_YELLOW}«Отключиться»{C_RESET},")
-    print("чтобы браузер (Chrome / Edge) освободил USB-порт для нашей программы.\n")
+    render_browser_session_screen(url, site_name, is_geelytune=is_geelytune)
 
     while True:
         safe_input(f"{C_CYAN}Когда закончите работу в браузере, нажмите Enter для возврата и перехвата ADB...{C_RESET}")
@@ -361,28 +353,9 @@ def main():
             play_sound("step")
             run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ")
         elif choice == "4":
-            tips = (
-                f"{C_CYAN}{C_BOLD}💡 ПОДСКАЗКА ДЛЯ РАННИХ ПРОШИВОК (2.1.3.1 / T1.0.0):{C_RESET}\n"
-                f"Если на сайте GeelyTune появится красное окно:\n"
-                f"{C_YELLOW}«Не получилось. На этой версии проверка включена всегда...»{C_RESET}\n"
-                f" ➔ Нажмите на сайте синюю кнопку: {C_GREEN}«Разрешить GeelyTune на этой прошивке»{C_RESET},\n"
-                f"    а затем кнопку {C_GREEN}«Попробовать снова»{C_RESET} — и твики установятся штатно!\n\n"
-                f"{C_GREEN}{C_BOLD}🔌 ВАЖНО ПО ПЕРЕМЫЧКЕ:{C_RESET}\n"
-                f"Если вы открывали ADB с нуля через перемычку — она всё ещё находится в разъёме.\n"
-                f"ТОЛЬКО ПОСЛЕ того как установите GeelyTune и нужные твики:\n"
-                f"{C_YELLOW}выключите питание авто через меню экрана ГУ, подождите 1 минуту (экран должен погаснуть){C_RESET}\n"
-                f"{C_YELLOW}и только тогда аккуратно извлеките сервисную перемычку{C_RESET}.\n"
-                f"(Для включения питания авто во время работ нажимайте кратковременно педаль тормоза).\n"
-            )
-            handle_browser_session("https://geelytune.github.io", "GeelyTune (твики и помощник ГУ)", tips=tips)
+            handle_browser_session("https://geelytune.github.io", "GeelyTune (твики и помощник ГУ)", is_geelytune=True)
         elif choice == "5":
-            tips = (
-                f"{C_YELLOW}{C_BOLD}⚠️  ВНИМАНИЕ ДЛЯ РАННИХ ПРОШИВОК (2.1.3.1 / T1.0.0):{C_RESET}\n"
-                f"Магазин EX5 Apps не умеет подписывать сертификаты на лету.\n"
-                f"Если при установке APK в браузере вылезет ошибка Parrot Certificates:\n"
-                f"скачайте файл APK на компьютер и установите его через пункт {C_GREEN}[T]{C_RESET} нашего меню!\n"
-            )
-            handle_browser_session("https://ex5app.wingie.ru/", "Каталог приложений EX5 Apps (@wingus)", tips=tips)
+            handle_browser_session("https://ex5app.wingie.ru/", "Каталог приложений EX5 Apps (@wingus)", is_geelytune=False)
         elif choice == "6":
             play_sound("step")
             run_interactive_task(STATE, kill_adb_processes, "Перезапуск службы ADB")
