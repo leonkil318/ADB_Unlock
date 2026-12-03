@@ -227,20 +227,28 @@ def render_diagnostic_card(state):
         col1_w = half
         col2_w = inner - half
 
-        l1_c1 = f"Связь ADB:     {adb_badge}"
-        l1_c2 = f"Серийник:    {C_WHITE}{serial}{C_RESET}"
+        def fit_col(text, max_w):
+            if visible_len(text) <= max_w:
+                return text
+            plain = ANSI_REGEX.sub('', text)
+            if len(plain) > max_w - 1:
+                plain = plain[:max(1, max_w - 4)] + "..."
+            return plain
+
+        l1_c1 = fit_col(f"Связь ADB:     {adb_badge}", col1_w - 1)
+        l1_c2 = fit_col(f"Серийник:    {C_WHITE}{serial}{C_RESET}", col2_w - 1)
         pad1 = " " * max(0, col1_w - visible_len(l1_c1))
         pad2 = " " * max(0, col2_w - visible_len(l1_c2))
         print(f"{C_CYAN}│{C_RESET} {l1_c1}{pad1}{l1_c2}{pad2} {C_CYAN}│{C_RESET}")
 
-        l2_c1 = f"Модель ГУ:     {C_WHITE}{model}{C_RESET}"
-        l2_c2 = f"ОС ГУ:       {C_CYAN}{os_info}{C_RESET}"
+        l2_c1 = fit_col(f"Модель ГУ:     {C_WHITE}{model}{C_RESET}", col1_w - 1)
+        l2_c2 = fit_col(f"ОС ГУ:       {C_CYAN}{os_info}{C_RESET}", col2_w - 1)
         pad1 = " " * max(0, col1_w - visible_len(l2_c1))
         pad2 = " " * max(0, col2_w - visible_len(l2_c2))
         print(f"{C_CYAN}│{C_RESET} {l2_c1}{pad1}{l2_c2}{pad2} {C_CYAN}│{C_RESET}")
 
-        l3_c1 = f"Защита Parrot: {parrot_badge}"
-        l3_c2 = f"Верификатор: {verifier_badge}"
+        l3_c1 = fit_col(f"Защита Parrot: {parrot_badge}", col1_w - 1)
+        l3_c2 = fit_col(f"Верификатор: {verifier_badge}", col2_w - 1)
         pad1 = " " * max(0, col1_w - visible_len(l3_c1))
         pad2 = " " * max(0, col2_w - visible_len(l3_c2))
         print(f"{C_CYAN}│{C_RESET} {l3_c1}{pad1}{l3_c2}{pad2} {C_CYAN}│{C_RESET}")

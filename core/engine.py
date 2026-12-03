@@ -218,7 +218,7 @@ class AppState:
         
         # Strip any legacy leading emojis so terminal fonts never show broken ?? boxes
         clean_text = text.strip()
-        for em in ["ℹ️", "✅", "⚠️", "❌", "⚡", "🔍", "🔑", "📂", "💡", "⚙️", "🔄", "📱", "🎉"]:
+        for em in ["ℹ️", "✅", "⚠️", "❌", "⚡", "🔍", "🔑", "📂", "💡", "⚙️", "🔄", "📱", "🎉", "🔓", "🔒", "🏆", "🔌", "🚘", "⏳", "🚀", "📦", "📺", "🎬"]:
             if clean_text.startswith(em):
                 clean_text = clean_text[len(em):].strip()
 

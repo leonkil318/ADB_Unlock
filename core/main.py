@@ -298,7 +298,11 @@ def handle_browser_session(url, site_name, is_geelytune=False):
     render_browser_session_screen(url, site_name, is_geelytune=is_geelytune)
 
     site_label = "GeelyTune (ГТ)" if is_geelytune else site_name
+    browser_opened_msg = ""
     while True:
+        if browser_opened_msg:
+            render_browser_session_screen(url, site_name, is_geelytune=is_geelytune)
+            print(browser_opened_msg)
         print(f"  {C_GREEN}{C_BOLD}[1]{C_RESET} Перейти на сайт {site_label} (открыть в браузере)")
         print(f"  {C_CYAN}{C_BOLD}[2]{C_RESET} Вернуться назад в меню и перехватить ADB")
         act = safe_input(f"\n{C_CYAN}Выберите действие [1-2] > {C_RESET}", default="").strip()
@@ -306,8 +310,10 @@ def handle_browser_session(url, site_name, is_geelytune=False):
         if act == "1":
             webbrowser.open(url)
             STATE.log(f"Открыт сайт {site_name}: {url}", "info")
-            print(f"\n{C_GREEN}[OK] Браузер открыт:{C_RESET} {url}")
-            print(f"{C_GRAY}Когда закончите работу на сайте, закройте вкладку (или нажмите «Отключиться») и выберите [2].{C_RESET}\n")
+            browser_opened_msg = (
+                f"{C_GREEN}[OK] Браузер открыт:{C_RESET} {url}\n"
+                f"{C_GRAY}Когда закончите работу на сайте, закройте вкладку (или нажмите «Отключиться») и выберите [2].{C_RESET}\n"
+            )
             continue
 
         if act not in ("2", "0"):
@@ -315,7 +321,7 @@ def handle_browser_session(url, site_name, is_geelytune=False):
 
         print(f"\n{C_CYAN}[*] Завершаем работу с браузером и перехватываем управление ADB назад...{C_RESET}")
 
-        if reclaim_adb_connection(retries=4, delay=0.8):
+        if reclaim_adb_connection(retries=3, delay=0.7):
             play_sound("success")
             print(f"\n{C_GREEN}{C_BOLD}✅ [УСПЕХ] Связь с ГУ успешно перехвачена назад! ADB активен.{C_RESET}")
             STATE.log("Связь с ГУ успешно перехвачена назад после браузера.", "success")
@@ -324,16 +330,60 @@ def handle_browser_session(url, site_name, is_geelytune=False):
             break
         else:
             play_sound("error")
-            print(f"\n{C_RED}{C_BOLD}⚠️  ВНИМАНИЕ: ГУ не обнаружено или USB-порт всё ещё занят браузером!{C_RESET}")
-            print(f"{C_WHITE}Браузер (Chrome / Edge) не отпустил USB-устройство, либо отошёл кабель.{C_RESET}\n")
-            print(f"{C_YELLOW}ЧТО ДЕЛАТЬ СЕЙЧАС:{C_RESET}")
-            print(f" 1. {C_GREEN}Закройте вкладку с сайтом{C_RESET} ({site_name}) в вашем браузере.")
-            print(f" 2. Нажмите на сайте кнопку «Отключиться» (если вкладка ещё открыта).")
-            print(f" 3. Проверьте надежность подключения кабеля USB-A к ноутбуку и автомобилю.\n")
+            # Detect running browsers on Windows that may be holding WebUSB interface
+            running_browsers = []
+            if os.name == "nt":
+                try:
+                    import subprocess
+                    tl = subprocess.run(
+                        ["tasklist", "/FO", "CSV", "/NH"],
+                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                        text=True, timeout=3
+                    ).stdout.lower()
+                    for exe, label in [
+                        ("chrome.exe", "Google Chrome"),
+                        ("msedge.exe", "Microsoft Edge"),
+                        ("browser.exe", "Яндекс Браузер"),
+                        ("opera.exe", "Opera"),
+                        ("brave.exe", "Brave"),
+                    ]:
+                        if exe in tl:
+                            running_browsers.append((exe, label))
+                except Exception:
+                    pass
 
-            retry = safe_input(f"{C_CYAN}Попробовать перехватить порт снова? [Enter - Да, 0 - Выйти в меню] > {C_RESET}", default="1").strip()
-            if retry == "0":
+            print(f"\n{C_RED}{C_BOLD}⚠️  ВЫ НЕ ЗАКРЫЛИ ВКЛАДКУ САЙТА В БРАУЗЕРЕ (ИЛИ ОТОШЁЛ КАБЕЛЬ)!{C_RESET}")
+            if running_browsers:
+                names = ", ".join(lbl for _, lbl in running_browsers)
+                print(f"{C_YELLOW}Обнаружен запущенный браузер: {names}.{C_RESET}")
+            print(f"{C_WHITE}Пока вкладка с {site_label} открыта, браузер держит USB-порт автомобиля и не отдаёт его программе.{C_RESET}\n")
+            print(f"{C_CYAN}ЧТО СДЕЛАТЬ:{C_RESET}")
+            print(f"  {C_GREEN}[1]{C_RESET} Я закрыл(а) вкладку сайта — попробовать перехватить ADB снова")
+            if running_browsers:
+                print(f"  {C_YELLOW}[2]{C_RESET} Принудительно закрыть браузер и забрать ADB (закроет все окна браузера!)")
+            print(f"  {C_GRAY}[0]{C_RESET} Выйти в главное меню как есть\n")
+
+            retry = safe_input(f"{C_CYAN}Выберите действие > {C_RESET}", default="1").strip()
+            if retry == "2" and running_browsers:
+                import subprocess
+                for exe, _ in running_browsers:
+                    try:
+                        subprocess.run(["taskkill", "/F", "/IM", exe], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    except Exception:
+                        pass
+                time.sleep(1.0)
+                if reclaim_adb_connection(retries=3, delay=0.8):
+                    play_sound("success")
+                    print(f"\n{C_GREEN}{C_BOLD}✅ [УСПЕХ] Браузер закрыт, связь с ГУ перехвачена назад!{C_RESET}")
+                    STATE.log("Браузер закрыт, связь с ГУ успешно перехвачена.", "success")
+                    test_adb_connection()
+                    time.sleep(1.2)
+                    break
+                browser_opened_msg = f"{C_YELLOW}[!] Браузер закрыт, но ГУ не отвечает — проверьте USB-кабель или нажмите тормоз.{C_RESET}\n"
+            elif retry == "0":
                 break
+            else:
+                browser_opened_msg = ""
 
 
 def main():
