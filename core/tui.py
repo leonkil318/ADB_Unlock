@@ -90,13 +90,94 @@ def pad_box_line(text, inner_width):
     return text + (" " * (inner_width - vlen))
 
 
+class _WinLegacyColorStream:
+    """Translates ANSI SGR color codes to Win32 SetConsoleTextAttribute for Windows 7/8."""
+    ANSI_SPLIT = re.compile(r'(\x1b\[[0-9;?]*[a-zA-Z])')
+
+    def __init__(self, stream, kernel32, handle):
+        self._stream = stream
+        self._k32 = kernel32
+        self._handle = handle
+        self._default_attr = 0x0007
+        self._cur_attr = 0x0007
+        self._fg_map = {
+            30: 0x0000, 31: 0x0004, 32: 0x0002, 33: 0x0006,
+            34: 0x0001, 35: 0x0005, 36: 0x0003, 37: 0x0007,
+            90: 0x0008, 91: 0x000C, 92: 0x000A, 93: 0x000E,
+            94: 0x0009, 95: 0x000D, 96: 0x000B, 97: 0x000F,
+        }
+
+    def _apply_sgr(self, seq):
+        params = seq[2:-1]
+        if not params:
+            codes = [0]
+        else:
+            codes = [int(p) for p in params.split(';') if p.isdigit()]
+        if not codes:
+            codes = [0]
+        attr = self._cur_attr
+        for c in codes:
+            if c == 0:
+                attr = self._default_attr
+            elif c == 1:
+                attr |= 0x0008
+            elif c == 2:
+                attr &= ~0x0008
+            elif c in self._fg_map:
+                attr = (attr & ~0x000F) | self._fg_map[c]
+            elif c == 39:
+                attr = (attr & ~0x000F) | (self._default_attr & 0x000F)
+        if attr != self._cur_attr:
+            self._cur_attr = attr
+            self._k32.SetConsoleTextAttribute(self._handle, attr)
+
+    def write(self, data):
+        if not data:
+            return 0
+        parts = self.ANSI_SPLIT.split(data)
+        for part in parts:
+            if not part:
+                continue
+            if part.startswith('\x1b['):
+                if part.endswith('m'):
+                    self._stream.flush()
+                    self._apply_sgr(part)
+                # Strip other CSI sequences (cursor/clear) cleanly on legacy console
+            else:
+                self._stream.write(part)
+        return len(data)
+
+    def flush(self):
+        self._stream.flush()
+
+    def isatty(self):
+        return self._stream.isatty()
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
 def init_terminal():
-    """Initializes terminal encoding, enables ANSI processing, and maximizes window on Windows."""
+    """Initializes terminal encoding, enables ANSI/Win7 colors, and maximizes window on Windows."""
+    try:
+        if hasattr(sys.stdout, 'reconfigure'):
+            sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+            sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+    except Exception:
+        pass
+
     if sys.platform == "win32":
         try:
             import ctypes
             kernel32 = ctypes.windll.kernel32
             user32 = ctypes.windll.user32
+
+            # Ensure UTF-8 console codepage even if launched directly via .exe on Win7/10
+            try:
+                kernel32.SetConsoleOutputCP(65001)
+                kernel32.SetConsoleCP(65001)
+            except Exception:
+                pass
 
             # 1. Maximize console window (SW_MAXIMIZE = 3) so all text, tables and UI fit cleanly
             hwnd = kernel32.GetConsoleWindow()
@@ -106,21 +187,17 @@ def init_terminal():
             else:
                 os.system("mode con: cols=120 lines=42 >nul 2>&1")
 
-            # 2. Enable virtual terminal processing (VT100 / ANSI colors)
+            # 2. Enable virtual terminal processing (VT100 / ANSI colors) on Win10+, or fallback to Win32 colors on Win7/8
             hOut = kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
             mode = ctypes.c_ulong()
             kernel32.GetConsoleMode(hOut, ctypes.byref(mode))
             # ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
-            kernel32.SetConsoleMode(hOut, mode.value | 0x0004)
+            vt_ok = bool(kernel32.SetConsoleMode(hOut, mode.value | 0x0004))
+            is_win7_or_8 = sys.getwindowsversion().major < 10
+            if (not vt_ok or is_win7_or_8) and not isinstance(sys.stdout, _WinLegacyColorStream):
+                sys.stdout = _WinLegacyColorStream(sys.stdout, kernel32, hOut)
         except Exception:
             pass
-
-    try:
-        if hasattr(sys.stdout, 'reconfigure'):
-            sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-            sys.stderr.reconfigure(encoding='utf-8', errors='replace')
-    except Exception:
-        pass
 
 
 def clear_screen():
