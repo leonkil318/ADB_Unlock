@@ -38,6 +38,7 @@ from tui import (
     render_recent_logs,
     run_interactive_task,
     render_help_screen,
+    render_firmware_version_table,
     render_author_disclaimer,
     render_exit_screen,
     render_browser_session_screen,
@@ -94,22 +95,9 @@ def run_full_wizard():
 
     clear_screen()
     print_banner()
-    print(f"\n{C_CYAN}{C_BOLD}[*] СЦЕНАРИЙ: ПЕРВОНАЧАЛЬНАЯ РАЗБЛОКИРОВКА ADB С НУЛЯ{C_RESET}\n")
-    print(f"{C_RED}{C_BOLD}⚠️  ВНИМАНИЕ: КАК НЕ РАЗОБРАТЬ САЛОН ЗРЯ!{C_RESET}")
-    print(f"{C_WHITE}В настройках ГУ у всех автомобилей с завода пишется «T1.0.0».{C_RESET}")
-    print(f"{C_WHITE}Но если под этой надписью скрывается новейшая заводская 2.2.0 — перемычка НЕ сработает!{C_RESET}")
-    print(f"{C_GRAY}(Завод Geely на 2.2.0 закрыл запуск службы ADB при сбросе настроек).{C_RESET}\n")
-    print(f"{C_YELLOW}{C_BOLD}ОРИЕНТИРОВОЧНЫЕ ВИЗУАЛЬНЫЕ ПРИЗНАКИ НА ЭКРАНЕ ГУ:{C_RESET}")
-    print(f" • {C_RED}{C_BOLD}Ветка 2.2.0 (ПЕРЕМЫЧКА ЗАКРЫТА!):{C_RESET}")
-    print(f"   В меню настроек / ассистентов вождения появился {C_YELLOW}«Лимит скорости»{C_RESET}.")
-    print(f"   {C_RED}Если лимит скорости есть — салон разбирать бесполезно!{C_RESET}")
-    print(f"   Для таких машин требуется софтанлок без разборки (через @eucsoft).\n")
-    print(f" • {C_GREEN}{C_BOLD}Ветка 2.1.4.5+ (ПЕРЕМЫЧКА РАБОТАЕТ):{C_RESET}")
-    print(f"   Внизу экрана в строке климата появились {C_YELLOW}мини-значки обогрева лобового стекла{C_RESET}.\n")
-    print(f" • {C_GREEN}{C_BOLD}Ветка 2.1.3 / ранняя (ПЕРЕМЫЧКА РАБОТАЕТ):{C_RESET}")
-    print(f"   Классический ранний вид: ни лимита скорости, ни мини-значков обогрева внизу нет.\n")
-    print(f"{C_GRAY}(Точную версию знает только дилерский GLDS, но эти ориентиры защитят вас от лишней работы).{C_RESET}\n")
-    print(f"{C_WHITE}ГОТОВНОСТЬ К ПЕРЕХВАТУ:{C_RESET}")
+    print(f"\n{C_CYAN}{C_BOLD}[*] СЦЕНАРИЙ: ПЕРВОНАЧАЛЬНАЯ РАЗБЛОКИРОВКА ADB С НУЛЯ{C_RESET}")
+    render_firmware_version_table()
+    print(f"\n{C_WHITE}ГОТОВНОСТЬ К ПЕРЕХВАТУ:{C_RESET}")
     print(" 1. Кабель USB-A ↔ USB-A соединяет ноутбук и штатный порт автомобиля.")
     print(" 2. Отключите от ноутбука лишние телефоны и планшеты во избежание путаницы.")
     print(" 3. Перемычка установлена в разъём, экран ГУ активен.")

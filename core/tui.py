@@ -619,6 +619,69 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
         pass
 
 
+def render_firmware_version_table(W=None):
+    """Renders the community firmware identification table (by @icmprequest / Dmitry L)."""
+    if W is None:
+        W = get_terminal_width()
+    inner = W - 4
+
+    t = "┌─ [МАСКА T1.0.0] КАК ОПРЕДЕЛИТЬ ПРОШИВКУ ДО РАЗБОРКИ (Dmitry L / @icmprequest) "
+    dash = max(2, W - visible_len(t) - 1)
+    print(f"\n{C_CYAN}{t}{'─' * dash}┐{C_RESET}")
+
+    def row(styled_text):
+        p = pad_box_line(styled_text, inner)
+        print(f"{C_CYAN}│{C_RESET} {p} {C_CYAN}│{C_RESET}")
+
+    def wrap_row(text, color=C_WHITE):
+        clean = ANSI_REGEX.sub('', text)
+        for wl in textwrap.wrap(clean, width=inner, subsequent_indent="  "):
+            row(f"{color}{wl}{C_RESET}")
+
+    wrap_row("В настройках ГУ везде пишется «T1.0.0», но точную ветку видно по строке сборки в «Настройки» и значкам:", C_WHITE)
+
+    if W >= 102:
+        c1, c2 = 16, 21
+        c3 = inner - c1 - c2 - 6  # separators " | "
+        sep_top = f"{C_CYAN}├{'─' * (c1 + 2)}┬{'─' * (c2 + 2)}┬{'─' * (c3 + 2)}┤{C_RESET}"
+        sep_mid = f"{C_CYAN}├{'─' * (c1 + 2)}┼{'─' * (c2 + 2)}┼{'─' * (c3 + 2)}┤{C_RESET}"
+        sep_bot = f"{C_CYAN}├{'─' * (c1 + 2)}┴{'─' * (c2 + 2)}┴{'─' * (c3 + 2)}┤{C_RESET}"
+
+        def tbl_row(col1, col2, col3, col_color=C_WHITE):
+            p1 = pad_box_line(f"{col_color}{col1}{C_RESET}", c1)
+            p2 = pad_box_line(f"{C_WHITE}{col2}{C_RESET}", c2)
+            p3 = pad_box_line(f"{col_color}{col3}{C_RESET}", c3)
+            print(f"{C_CYAN}│{C_RESET} {p1} {C_CYAN}│{C_RESET} {p2} {C_CYAN}│{C_RESET} {p3} {C_CYAN}│{C_RESET}")
+
+        print(sep_top)
+        tbl_row("Версия", "В «Настройки» ГУ", "Перемычка, признаки и установка APK", C_CYAN + C_BOLD)
+        print(sep_mid)
+        tbl_row("2.1.3.1–2.1.3.3", "v26.02.12.4033", "Перемычка: ДА  | Нужен [T] Parrot Trust (ошибка в Wingus)", C_YELLOW)
+        tbl_row("2.1.3.4", "v26.03.17.4060.RC6", "Перемычка: ДА  | Голосовой исправлен, нужен [T] для APK", C_YELLOW)
+        tbl_row("2.1.4", "v26.04.17.4200.RC7", "Перемычка: ДА  | Апрель/Май 2026", C_GREEN)
+        tbl_row("2.1.4.1", "V26.05.11.4105.RC8", "Перемычка: ДА  | Появились иконки обогрева в нижнем баре", C_GREEN)
+        tbl_row("2.1.4.2", "V26.06.16.4247.RC9", "Перемычка: ДА  | Магазин Wingus без проблем с сертиф.", C_GREEN)
+        tbl_row("2.1.4.5–2.1.4.6", "v26.07.16.4445.RC10", "Перемычка: ДА  | Закрыто инж. меню через номеронабиратель", C_GREEN)
+        tbl_row("2.2.0 (с 03.11)", "v26.09.20.4843.RC11", "Перемычка: НЕТ | Root и перемычка ЗАКРЫТЫ! (@eucsoft)", C_RED)
+        print(sep_bot)
+    else:
+        print(f"{C_CYAN}├{'─' * (W - 2)}┤{C_RESET}")
+        wrap_row("• 2.1.3.1–2.1.3.3 (v26.02.12.4033)     — Перемычка: ДА | Нужен [T] Parrot Trust", C_YELLOW)
+        wrap_row("• 2.1.3.4         (v26.03.17.4060.RC6) — Перемычка: ДА | Голосовой ок, нужен [T]", C_YELLOW)
+        wrap_row("• 2.1.4           (v26.04.17.4200.RC7) — Перемычка: ДА | Апрель/Май 2026", C_GREEN)
+        wrap_row("• 2.1.4.1         (V26.05.11.4105.RC8) — Перемычка: ДА | Иконки обогрева в баре", C_GREEN)
+        wrap_row("• 2.1.4.2         (V26.06.16.4247.RC9) — Перемычка: ДА | Wingus без сертификата", C_GREEN)
+        wrap_row("• 2.1.4.5–2.1.4.6 (v26.07.16.4445.RC10)— Перемычка: ДА | Закрыто инж. меню", C_GREEN)
+        wrap_row("• 2.2.0           (v26.09.20.4843.RC11)— Перемычка: НЕТ! Закрыты root/перемычка (@eucsoft)", C_RED)
+        print(f"{C_CYAN}├{'─' * (W - 2)}┤{C_RESET}")
+
+    wrap_row("[!] ВАЖНО ДЛЯ BELGEE X80: на 2.2.0 (RC11) лимитер скорости есть на EX5 EM-i, но на Belgee X80 его НЕТ!", C_YELLOW)
+    wrap_row("    Поэтому обязательно проверяйте строку v26.09.20.4843.RC11 в Настройках — на ней салон не разбирать!", C_RED)
+    wrap_row("    Также на 2.2.0 добавили магазин и навигатор, но они могут пропадать из списка приложений.", C_GRAY)
+    wrap_row("Благодарность за таблицу версий: Dmitry L (@icmprequest)", C_CYAN)
+    print(f"{C_CYAN}└{'─' * (W - 2)}┘{C_RESET}")
+
+
 def render_help_screen():
     """Renders a friendly, easy-to-understand explanation of what the program does with the car."""
     clear_screen()
@@ -649,21 +712,7 @@ def render_help_screen():
     box_line("Наша программа — это безопасный цифровой ключ, который всё настраивает.", C_GREEN)
     box_bottom()
 
-    box_title("[МАСКА T1.0.0] КАК ОПРЕДЕЛИТЬ СВОЮ ВЕРСИЮ ПО ЗНАЧКАМ?")
-    box_line("В настройках ГУ у всех автомобилей с завода пишется «T1.0.0».", C_WHITE)
-    box_line("Но под этой надписью может скрываться 3 разных поколения системы:", C_WHITE)
-    box_line("• Ветка 2.2.0 (ПЕРЕМЫЧКА ЗАКРЫТА!):", C_RED)
-    box_line("  - Признак: в меню настроек / ассистентов вождения появился «Лимит скорости».", C_YELLOW)
-    box_line("  - На ней завод Geely закрыл ADB при сбросе настроек: перемычка НЕ сработает!", C_RED)
-    box_line("  - Если лимит скорости есть — не разбирайте салон! Нужен софтанлок (@eucsoft).", C_RED)
-    box_line("• Ветка 2.1.4.5+ (ПЕРЕМЫЧКА РАБОТАЕТ):", C_GREEN)
-    box_line("  - Признак: внизу на главном экране в строке климата появились мини-значки обогрева лобового стекла.", C_YELLOW)
-    box_line("  - На ней защита Parrot отключается глобально через build.prop.", C_WHITE)
-    box_line("• Ветка 2.1.3 / ранняя (ПЕРЕМЫЧКА РАБОТАЕТ):", C_GREEN)
-    box_line("  - Признак: классический вид (нет ни лимита скорости, ни мини-значков обогрева внизу).", C_YELLOW)
-    box_line("  - Защита Parrot вшита: программа ставит переключатель через доверенный ключ (Parrot Trust).", C_WHITE)
-    box_line("(Точную версию знает только сканер GLDS у дилера, но эти значки спасут от разборки салона).", C_GRAY)
-    box_bottom()
+    render_firmware_version_table(W)
 
     box_title("[!] В ЧЁМ РАЗНИЦА: ПУНКТ 1 ИЛИ ПУНКТ 2?")
     box_line("• Пункт [1] — Открыть ADB с нуля (порт закрыт с завода):", C_GREEN)
@@ -675,6 +724,14 @@ def render_help_screen():
     box_line("  (открывали ранее, либо обновились у дилера с включенным ADB и стёрся тумблер).", C_WHITE)
     box_line("  Перемычка и сброс НЕ нужны: скрипт сам снимет все защиты и вернёт тумблер ADB-Toggle.", C_GREEN)
     box_bottom()
+
+    print()
+    try:
+        input(f"{C_CYAN}Стр. 1/2 — Нажмите Enter, чтобы перейти далее (Шаги 1–3 и Памятка)...{C_RESET}")
+    except (KeyboardInterrupt, EOFError):
+        return
+    clear_screen()
+    print_banner()
 
     box_title("[ШАГ 1] ОТКРЫВАЕМ СЛУЖЕБНУЮ СВЯЗЬ (ADB)")
     box_line("• Зачем перемычка? Завод оставил для инженеров тайную лазейку. При замыкании", C_WHITE)
