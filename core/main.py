@@ -53,6 +53,7 @@ from tui import (
 )
 
 from sound import toggle_sound, play_sound
+from store_proxy import start_store_proxy, QUEUE_MGR
 
 
 def safe_input(prompt, default=""):
@@ -375,6 +376,70 @@ def handle_browser_session(url, site_name, is_geelytune=False):
                 browser_opened_msg = ""
 
 
+def handle_ex5apps_proxy_session():
+    """Launches EX5 Apps with local batch queue overlay (no WebUSB drops) or classic direct mode."""
+    play_sound("step")
+    clear_screen()
+    print_banner()
+    print(f"\n{C_GREEN}{C_BOLD}[*] МАГАЗИН EX5 APPS (@wingus) — УДОБНАЯ ПАКЕТНАЯ УСТАНОВКА{C_RESET}\n")
+    print(f"{C_WHITE}В обычном браузерном режиме при переходе между приложениями WebUSB сбрасывается.{C_RESET}")
+    print(f"{C_GREEN}Умная надстройка решает эту проблему:{C_RESET}")
+    print(" • Ходите по любым разделам и отмечайте галочками «+ В очередь» сколько угодно программ.")
+    print(" • Перед стартом увидите весь список, расчёт времени и сможете оставить ноутбук в машине.")
+    print(" • Программа сама скачает APK с ex5app.wingie.ru, проверит целостность и поставит подряд по ADB.")
+    print(" • При обрыве кабеля или засыпании ГУ установка встанет на паузу и продолжится сама.\n")
+    print(f"  {C_GREEN}{C_BOLD}[1]{C_RESET} Открыть EX5 Apps с очередью и галочками (рекомендуется)")
+    print(f"  {C_WHITE}[2]{C_RESET} Открыть обычный сайт ex5app.wingie.ru напрямую (режим WebUSB)")
+    print(f"  {C_GRAY}[0]{C_RESET} Назад в главное меню\n")
+
+    act = safe_input(f"{C_CYAN}Выберите режим [1, 2, 0] > {C_RESET}", default="1").strip()
+    if act == "0":
+        return
+    if act == "2":
+        handle_browser_session("https://ex5app.wingie.ru/", "Каталог приложений EX5 Apps (@wingus)", is_geelytune=False)
+        return
+
+    try:
+        srv, proxy_url = start_store_proxy()
+    except Exception as e:
+        print(f"\n{C_RED}[!] Не удалось запустить локальный сервер магазина: {e}{C_RESET}")
+        time.sleep(2)
+        return
+
+    webbrowser.open(proxy_url)
+    STATE.log(f"Запущен умный установщик EX5 Apps: {proxy_url}", "success")
+
+    clear_screen()
+    print_banner()
+    print(f"\n{C_GREEN}{C_BOLD}[OK] МАГАЗИН EX5 APPS С ОЧЕРЕДЬЮ ОТКРЫТ В БРАУЗЕРЕ!{C_RESET}")
+    print(f"{C_CYAN}Адрес:{C_RESET} {proxy_url}\n")
+    print(f"{C_WHITE}КАК ПОЛЬЗОВАТЬСЯ:{C_RESET}")
+    print(" 1. В браузере отметьте нужные приложения кнопкой «+ В очередь» (в любых разделах).")
+    print(" 2. На нижней панели нажмите «Установить выбранные» ➔ проверьте список ➔ «Начать установку».")
+    print(" 3. Ожидайте завершения (в браузере показывается живой прогресс по каждому приложению).\n")
+    print(f"{C_GRAY}Не закрывайте это окно консоли, пока идёт скачивание и установка.{C_RESET}\n")
+
+    while True:
+        cmd = safe_input(f"{C_CYAN}Нажмите Enter или [0], когда закончите установку в магазине > {C_RESET}", default="0").strip()
+        snap = QUEUE_MGR.get_snapshot()
+        if snap.get("status") == "running":
+            print(f"{C_YELLOW}[!] Внимание: сейчас ещё идёт установка очереди ({snap.get('message')}).{C_RESET}")
+            conf = safe_input(f"{C_CYAN}Остановить очередь и выйти в меню? [1 - Ждать завершения, 0 - Остановить и выйти] > {C_RESET}", default="1").strip()
+            if conf == "0":
+                QUEUE_MGR.request_cancel()
+                time.sleep(0.5)
+                break
+            continue
+        break
+
+    try:
+        srv.shutdown()
+        srv.server_close()
+    except Exception:
+        pass
+    test_adb_connection()
+
+
 def main():
     init_terminal()
     clear_screen()
@@ -427,7 +492,7 @@ def main():
         elif choice == "4":
             handle_browser_session("https://geelytune.github.io", "GeelyTune (твики и помощник ГУ)", is_geelytune=True)
         elif choice == "5":
-            handle_browser_session("https://ex5app.wingie.ru/", "Каталог приложений EX5 Apps (@wingus)", is_geelytune=False)
+            handle_ex5apps_proxy_session()
         elif choice == "6":
             play_sound("step")
             run_interactive_task(STATE, kill_adb_processes, "Перезапуск службы ADB")
