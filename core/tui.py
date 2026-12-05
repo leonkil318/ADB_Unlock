@@ -131,6 +131,32 @@ class _WinLegacyColorStream:
             self._cur_attr = attr
             self._k32.SetConsoleTextAttribute(self._handle, attr)
 
+    def _write_text(self, text):
+        if not text:
+            return
+        try:
+            import ctypes
+            written = ctypes.c_ulong(0)
+            ok = self._k32.WriteConsoleW(
+                self._handle,
+                ctypes.c_wchar_p(text),
+                len(text),
+                ctypes.byref(written),
+                None
+            )
+            if ok:
+                return
+        except Exception:
+            pass
+        try:
+            self._stream.write(text)
+        except OSError:
+            try:
+                safe = text.encode("ascii", "replace").decode("ascii")
+                self._stream.write(safe)
+            except Exception:
+                pass
+
     def write(self, data):
         if not data:
             return 0
@@ -140,15 +166,18 @@ class _WinLegacyColorStream:
                 continue
             if part.startswith('\x1b['):
                 if part.endswith('m'):
-                    self._stream.flush()
+                    self.flush()
                     self._apply_sgr(part)
                 # Strip other CSI sequences (cursor/clear) cleanly on legacy console
             else:
-                self._stream.write(part)
+                self._write_text(part)
         return len(data)
 
     def flush(self):
-        self._stream.flush()
+        try:
+            self._stream.flush()
+        except Exception:
+            pass
 
     def isatty(self):
         return self._stream.isatty()
@@ -159,12 +188,14 @@ class _WinLegacyColorStream:
 
 def init_terminal():
     """Initializes terminal encoding, enables ANSI/Win7 colors, and maximizes window on Windows."""
-    try:
-        if hasattr(sys.stdout, 'reconfigure'):
-            sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-            sys.stderr.reconfigure(encoding='utf-8', errors='replace')
-    except Exception:
-        pass
+    is_win7_or_8 = (sys.platform == "win32" and sys.getwindowsversion().major < 10)
+    if not is_win7_or_8:
+        try:
+            if hasattr(sys.stdout, 'reconfigure'):
+                sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+                sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+        except Exception:
+            pass
 
     if sys.platform == "win32":
         try:
@@ -172,12 +203,13 @@ def init_terminal():
             kernel32 = ctypes.windll.kernel32
             user32 = ctypes.windll.user32
 
-            # Ensure UTF-8 console codepage even if launched directly via .exe on Win7/10
-            try:
-                kernel32.SetConsoleOutputCP(65001)
-                kernel32.SetConsoleCP(65001)
-            except Exception:
-                pass
+            if not is_win7_or_8:
+                # Ensure UTF-8 console codepage on Win10+ even if launched directly via .exe
+                try:
+                    kernel32.SetConsoleOutputCP(65001)
+                    kernel32.SetConsoleCP(65001)
+                except Exception:
+                    pass
 
             # 1. Maximize console window (SW_MAXIMIZE = 3) so all text, tables and UI fit cleanly
             hwnd = kernel32.GetConsoleWindow()
@@ -193,7 +225,6 @@ def init_terminal():
             kernel32.GetConsoleMode(hOut, ctypes.byref(mode))
             # ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
             vt_ok = bool(kernel32.SetConsoleMode(hOut, mode.value | 0x0004))
-            is_win7_or_8 = sys.getwindowsversion().major < 10
             if (not vt_ok or is_win7_or_8) and not isinstance(sys.stdout, _WinLegacyColorStream):
                 sys.stdout = _WinLegacyColorStream(sys.stdout, kernel32, hOut)
         except Exception:
