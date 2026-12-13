@@ -58,11 +58,10 @@ def humanize_adb_error(raw_err, context=""):
         "device offline"
     ]):
         title = "Автомобиль (ГУ) не обнаружен через USB"
-        reason = "Компьютер не видит мультимедийную систему автомобиля. Кабель не подключен, автомобиль «уснул» (отключилось питание) либо порт ADB ещё не был активирован."
+        reason = "Компьютер не видит мультимедийную систему автомобиля: кабель не подключён, порт USB не переподключился после перезагрузки либо отладка ADB ещё не активирована."
         steps = [
-            "Проверьте USB-кабель: он должен быть надежно и плотно вставлен в порт автомобиля и ноутбука (без переходников и USB-хабов).",
-            "Включите питание автомобиля: кратковременно нажмите на педаль тормоза, чтобы экран мультимедиа загорелся и блоки проснулись.",
-            "Если отладка по ADB настраивается впервые: сначала выберите в главном меню пункт [1] (Открыть ADB с нуля через перемычку). На закрытом с завода ГУ компьютер не сможет увидеть машину до сброса настроек."
+            "Вытащите и плотно вставьте USB-кабель именно в разъём автомобиля (без переходников и USB-хабов).",
+            "Если отладка по ADB настраивается впервые: выберите в главном меню Пункт [1] (Открыть ADB с нуля через перемычку)."
         ]
         return title, reason, steps
 
@@ -729,15 +728,30 @@ def stop_adb_server():
     STATE.log("Фоновая служба ADB остановлена. USB-порт полностью передан браузеру.", "success")
 
 
-def reclaim_adb_connection(retries=4, delay=0.8):
+def reclaim_adb_connection(retries=4, delay=0.8, force_usb_reset=False):
     """
-    Terminates any rogue or orphaned ADB processes, restarts the daemon,
-    and attempts to reclaim the USB connection from the browser.
-    Returns True if a device is successfully detected, False otherwise.
+    Unified ADB/USB recovery: restarts local adb daemon, checks devices, and if still
+    missing (or force_usb_reset=True), automatically enables/restarts disabled or
+    browser-locked ADB Gadget PnP devices in Windows.
     """
     STATE.log("Перехватываем управление USB-портом: перезапуск службы ADB...", "cmd")
     kill_adb_processes()
-    time.sleep(0.5)
+    time.sleep(0.4)
+    if not force_usb_reset:
+        for _ in range(max(1, retries // 2)):
+            if check_devices():
+                return True
+            time.sleep(delay)
+
+    # Auto-heal disabled / errored / WebUSB-held ADB gadget in Windows
+    h = heal_windows_adb_usb(auto_enable=True)
+    STATE.last_usb_heal = h
+    if h.get("healed"):
+        STATE.log("🔧 Windows переподключила ADB-адаптер автоматически — проверяем связь...", "success")
+        time.sleep(1.5)
+    elif h.get("admin_needed"):
+        STATE.log("⚠️ Браузер/Windows удерживает ADB gadget, а прав Администратора для автосброса не хватило.", "warning")
+
     for _ in range(retries):
         if check_devices():
             return True
@@ -775,6 +789,58 @@ def check_devices():
         return False
 
 
+def heal_windows_adb_usb(auto_enable=True):
+    """
+    Checks Windows PnP devices for disabled or errored ADB / Android Gadget devices
+    and attempts to automatically enable/restart them via pnputil (no external deps).
+    Returns dict: {"disabled": [...], "error": [...], "healed": bool, "admin_needed": bool}.
+    """
+    res = {"disabled": [], "error": [], "healed": False, "admin_needed": False}
+    if platform.system() != "Windows":
+        return res
+    try:
+        cf = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        p = subprocess.run(
+            ["pnputil", "/enum-devices", "/connected"],
+            capture_output=True, text=True, timeout=5, creationflags=cf,
+            encoding="utf-8", errors="replace"
+        )
+        if p.returncode != 0 or not p.stdout:
+            return res
+        blocks = re.split(r"\r?\n\s*\r?\n", p.stdout)
+        for blk in blocks:
+            low = blk.lower()
+            if not any(k in low for k in ["adb", "android", "gadget"]):
+                continue
+            m_id = re.search(r"(?:Instance ID|Код экземпляра|ИД экземпляра)\s*:\s*(.+)", blk, re.I)
+            m_st = re.search(r"(?:Status|Состояние)\s*:\s*(.+)", blk, re.I)
+            if not m_id or not m_st:
+                continue
+            inst_id = m_id.group(1).strip()
+            st_txt = m_st.group(1).strip().lower()
+            is_dis = any(w in st_txt for w in ["disabled", "отключен", "остановлен"])
+            is_err = any(w in st_txt for w in ["problem", "error", "проблем", "ошибк"])
+            if is_dis:
+                res["disabled"].append(inst_id)
+                if auto_enable:
+                    p2 = subprocess.run(["pnputil", "/enable-device", inst_id], capture_output=True, timeout=5, creationflags=cf)
+                    if p2.returncode == 0:
+                        res["healed"] = True
+                    else:
+                        res["admin_needed"] = True
+            elif is_err:
+                res["error"].append(inst_id)
+                if auto_enable:
+                    p2 = subprocess.run(["pnputil", "/restart-device", inst_id], capture_output=True, timeout=6, creationflags=cf)
+                    if p2.returncode == 0:
+                        res["healed"] = True
+                    else:
+                        res["admin_needed"] = True
+    except Exception:
+        pass
+    return res
+
+
 def ensure_root(timeout=60):
     """
     Ensures root access (UID 0), handling cases where adbd restarts after boot
@@ -787,6 +853,7 @@ def ensure_root(timeout=60):
         return True
 
     # 1. Standard adb root attempt (safe for 2.1.4.x and 2.1.3)
+    STATE.log("🔑 Запрашиваем права root (ГУ на 2–3 сек переподключит USB — это штатно)...", "info")
     code_r, out_r, err_r = run_adb(["root"], timeout=10)
     combined_r = f"{out_r} {err_r}".lower()
     time.sleep(2.5)
@@ -799,6 +866,7 @@ def ensure_root(timeout=60):
     # 2. Retry loop: avoid spamming ctl.restart adbd while device is offline or settling
     start_time = time.time()
     iteration = 0
+    usb_heal_tried = False
     while time.time() - start_time < timeout:
         if STATE.stop_worker:
             return False
@@ -806,6 +874,10 @@ def ensure_root(timeout=60):
         # Ensure device is online before trying root escalation
         c_st, out_st, _ = run_adb(["get-state"], timeout=3)
         if c_st != 0 or out_st.strip() != "device":
+            if not usb_heal_tried and (time.time() - start_time) > 4.0:
+                usb_heal_tried = True
+                reclaim_adb_connection(retries=3, delay=0.8, force_usb_reset=True)
+                continue
             time.sleep(1.5)
             iteration += 1
             continue
@@ -877,9 +949,20 @@ def test_adb_connection():
         return res
 
     if not connected_devs:
+        reclaim_adb_connection(retries=2, delay=0.8, force_usb_reset=True)
+        connected_devs = [d[0] for d in (STATE.devices_list or []) if d[1] == "device"]
+
+    if not connected_devs:
         STATE.device_state = "disconnected"
         STATE.device_serial = None
         title, reason, steps = humanize_adb_error("no devices/emulators found")
+        h = getattr(STATE, "last_usb_heal", None) or {}
+        if h.get("admin_needed"):
+            reason = "ADB-адаптер в Диспетчере устройств Windows отключён или занят браузером, а программе не хватило прав Администратора его включить."
+            steps = [
+                "Закройте вкладку GeelyTune в браузере (если открыта) и переткните USB-кабель в машине.",
+                "Или откройте Диспетчер устройств Windows → правый клик на «ADB gadget» → «Включить» (либо запустите программу от Администратора)."
+            ]
         STATE.log("Автомобиль не обнаружен на шине USB (список adb devices пуст)", "warning")
         STATE.set_error(title, reason, steps, raw="no devices/emulators found")
         res = {
@@ -1059,18 +1142,22 @@ def worker_catch_factory_reset():
         time.sleep(1)
 
 
-def _wait_for_hu_reboot(prev_boot_id="", timeout=150, settle=3):
-    """Waits for HU reboot completion using boot_id tracking and automatic ADB reclaim."""
+def _wait_for_hu_reboot(prev_boot_id="", timeout=110, settle=3):
+    """Waits for HU reboot completion using boot_id tracking and automatic USB/ADB reclaim."""
     time.sleep(15)
     start_time = time.time()
     reclaim_tried = False
+    hint_shown = False
     while not STATE.stop_worker:
         elapsed = time.time() - start_time
         if elapsed > timeout:
             return False
-        if not reclaim_tried and elapsed > 75:
+        if not reclaim_tried and elapsed > 45:
             reclaim_tried = True
-            reclaim_adb_connection(retries=2, delay=1.0)
+            reclaim_adb_connection(retries=2, delay=1.0, force_usb_reset=True)
+        if not hint_shown and elapsed > 75:
+            hint_shown = True
+            STATE.log("⏳ ГУ долго не выходит на связь — если экран авто уже включился, переткните USB в машине!", "info")
         code, out, _ = run_adb(["shell", "getprop", "sys.boot_completed"], timeout=5)
         if code == 0 and out.strip() == "1":
             if prev_boot_id:
@@ -1099,18 +1186,18 @@ def worker_reboot_and_verify():
     prev_boot_id = prev_boot_id.strip()
 
     run_adb(["reboot"], timeout=10)
-    if not _wait_for_hu_reboot(prev_boot_id, timeout=150, settle=2):
+    if not _wait_for_hu_reboot(prev_boot_id, timeout=110, settle=2):
         if STATE.stop_worker:
             return
         STATE.set_error(
-            title="Превышено время ожидания загрузки ГУ (2.5 минуты)",
-            reason="Головное устройство не вышло на связь после перезагрузки или отсутствует связь по USB.",
+            title="ГУ перезагрузилось, но не удалось поднять USB-связь",
+            reason="Экран авто перезагрузился, но кабель или Windows не подняли ADB-порт автоматически. Перемычку и сброс повторять НЕ НУЖНО!",
             steps=[
-                "Убедитесь, что экран мультимедиа автомобиля включился и загрузился.",
-                "Проверьте надежность подключения кабеля USB-A к порту ГУ и ноутбука.",
-                "При необходимости кратковременно нажмите педаль тормоза для подачи питания."
+                "1. Переткните USB-кабель именно в разъём автомобиля.",
+                "2. Если открыта вкладка GeelyTune — закройте её (или включите «ADB gadget» в Диспетчере устройств).",
+                "3. Продолжите с Пункта [2] меню (без перемычки)."
             ],
-            raw="Boot verification timeout (150s)"
+            raw="Boot verification timeout (110s)"
         )
         return
 
@@ -1233,33 +1320,35 @@ def worker_unlock_and_install():
             prev_boot_id = prev_boot_id.strip()
 
             run_adb(["reboot"], timeout=10)
-            reboot_ok = _wait_for_hu_reboot(prev_boot_id, timeout=150, settle=3)
+            reboot_ok = _wait_for_hu_reboot(prev_boot_id, timeout=110, settle=3)
             if not reboot_ok and not STATE.stop_worker:
-                STATE.log("⚠️ ГУ не вышло на связь за 2.5 минуты — проверяем/отодвигаем конфликтный слой (rescue)...", "warning")
-                ensure_root(timeout=15)
-                code_res, out_res, _ = run_adb(["shell", "sh", "/data/local/tmp/gt-unlock.sh", "rescue"], timeout=60)
-                for rline in out_res.splitlines():
-                    if rline.strip() and not rline.strip().startswith("GT:"):
-                        STATE.log(rline.strip())
-                if "GT:REBOOT" in out_res:
-                    STATE.log("🔄 Конфликтный слой отодвинут, отправляем ГУ в повторную перезагрузку...", "info")
-                    _, prev_boot_id, _ = run_adb(["shell", "cat", "/proc/sys/kernel/random/boot_id"], timeout=5)
-                    prev_boot_id = prev_boot_id.strip()
-                    run_adb(["reboot"], timeout=10)
-                    reboot_ok = _wait_for_hu_reboot(prev_boot_id, timeout=150, settle=3)
+                c_st, out_st, _ = run_adb(["get-state"], timeout=3)
+                if c_st == 0 and out_st.strip() == "device":
+                    STATE.log("⚠️ ГУ на связи, но долго грузится — проверяем/отодвигаем конфликтный слой (rescue)...", "warning")
+                    ensure_root(timeout=15)
+                    code_res, out_res, _ = run_adb(["shell", "sh", "/data/local/tmp/gt-unlock.sh", "rescue"], timeout=60)
+                    for rline in out_res.splitlines():
+                        if rline.strip() and not rline.strip().startswith("GT:"):
+                            STATE.log(rline.strip())
+                    if "GT:REBOOT" in out_res:
+                        STATE.log("🔄 Конфликтный слой отодвинут, отправляем ГУ в повторную перезагрузку...", "info")
+                        _, prev_boot_id, _ = run_adb(["shell", "cat", "/proc/sys/kernel/random/boot_id"], timeout=5)
+                        prev_boot_id = prev_boot_id.strip()
+                        run_adb(["reboot"], timeout=10)
+                        reboot_ok = _wait_for_hu_reboot(prev_boot_id, timeout=110, settle=3)
 
             if not reboot_ok:
                 if STATE.stop_worker:
                     return
                 STATE.set_error(
-                    title="Превышено время перезагрузки ГУ (2.5 минуты)",
-                    reason="Головное устройство не вышло на связь после команды перезагрузки.",
+                    title="ГУ перезагрузилось, но не удалось поднять USB-связь",
+                    reason="После перезагрузки экран авто включился, но Windows/кабель не подняли USB-соединение. Повторно делать Пункт [1] с перемычкой НЕ НУЖНО!",
                     steps=[
-                        "Убедитесь, что экран мультимедиа автомобиля включился и загрузился.",
-                        "Проверьте надежность подключения кабеля USB-A к порту ГУ и ноутбука.",
-                        "Кратковременно нажмите на педаль тормоза для подачи питания."
+                        "1. Переткните USB-кабель именно в разъём автомобиля.",
+                        "2. Если открыта вкладка GeelyTune — закройте её (или проверьте «ADB gadget» в Диспетчере устройств).",
+                        "3. Нажмите Enter для продолжения с Пункта [2] — программа доделает оставшиеся шаги."
                     ],
-                    raw="Reboot timeout exceeded (150s)"
+                    raw="Reboot timeout exceeded (110s)"
                 )
                 return
 

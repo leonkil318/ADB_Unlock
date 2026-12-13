@@ -102,7 +102,6 @@ def run_full_wizard():
     print(" 1. Кабель USB-A ↔ USB-A соединяет ноутбук и штатный порт автомобиля.")
     print(" 2. Отключите от ноутбука лишние телефоны и планшеты во избежание путаницы.")
     print(" 3. Перемычка установлена в разъём, экран ГУ активен.")
-    print("    (Питание автомобиля во время работ включается кратковременным нажатием на тормоз).")
     print(" 4. Для Windows 11: используйте прямой USB-порт без переходников и USB-хабов.")
     print(" 5. После подтверждения запустится адаптивный скоростной перехват сервисного окна.")
     print(f" 6. На экране авто перейдите:")
@@ -140,12 +139,20 @@ def run_full_wizard():
         return
     run_interactive_task(STATE, worker_reboot_and_verify, "Шаг 3: Перезагрузка ГУ и проверка постоянного ADB")
     if STATE.status != "success":
+        if "timeout" in str(getattr(STATE, "error_raw", "") or "").lower():
+            retry = safe_input(f"\n{C_CYAN}Переткнули USB-кабель в машине? [Enter - Продолжить с Пункта 2 (без перемычки), 0 - В меню] > {C_RESET}", default="1").strip()
+            if retry != "0":
+                run_quick_unlock()
         return
 
     # Step 4: Unlock Parrot & Install Toggle
     run_interactive_task(STATE, worker_unlock_and_install, "Шаг 4: Снятие Parrot, отключение верификатора и установка тумблера")
     if STATE.status == "success":
         post_unlock_prompt()
+    elif "timeout" in str(getattr(STATE, "error_raw", "") or "").lower():
+        retry = safe_input(f"\n{C_CYAN}Переткнули USB-кабель в машине? [Enter - Доделать Пункт 2 сейчас (без перемычки), 0 - В меню] > {C_RESET}", default="1").strip()
+        if retry != "0":
+            run_quick_unlock()
 
 
 def run_quick_unlock():
@@ -182,6 +189,10 @@ def run_quick_unlock():
     run_interactive_task(STATE, worker_unlock_and_install, "Снятие защиты установки (Универсально: для всех версий)")
     if STATE.status == "success":
         post_unlock_prompt()
+    elif "timeout" in str(getattr(STATE, "error_raw", "") or "").lower():
+        retry = safe_input(f"\n{C_CYAN}Переткнули USB-кабель в машине? [Enter - Повторить Пункт 2 сейчас, 0 - В меню] > {C_RESET}", default="1").strip()
+        if retry != "0":
+            run_quick_unlock()
 
 
 def post_unlock_prompt():
@@ -193,13 +204,14 @@ def post_unlock_prompt():
     print(" • Проверка Parrot certificates / верификаторы: отключены (установка APK разрешена)")
     print(" • Проверяющий AutoInstallVerifier: отключен")
     print(" • Приложение Geely-ADB-Toggle: готово к работе на экране авто\n")
+    print(f"{C_GRAY}💡 Для прошивки T 1.0.0 (262972): если сайт GeelyTune напишет «нет root» для Нижней панели / GMB —")
+    print(f"   сначала поставьте только сам GeelyTune, а остальное доставьте уже изнутри GeelyTune на экране ГУ.{C_RESET}\n")
     print(f"{C_YELLOW}{C_BOLD}🔌 ВАЖНОЕ ПРАВИЛО ПО ИЗВЛЕЧЕНИЮ ПЕРЕМЫЧКИ:{C_RESET}")
     print(" • Если вы открывали порт с нуля, перемычка сейчас всё ещё остаётся в разъёме.")
     print(f" • {C_GREEN}ТОЛЬКО ПОСЛЕ УСТАНОВКИ GEELYTUNE, ВСЕХ ТВИКОВ И НУЖНЫХ ПРОГРАММ:{C_RESET}")
     print("   1. Выключите питание автомобиля через меню ГУ («Выключить питание»).")
     print("   2. Подождите ровно 1 минуту (экран должен полностью погаснуть, а блоки обесточиться).")
     print("   3. Аккуратно извлеките сервисную перемычку из разъёма и соберите панель.")
-    print("   (Если питание автомобиля уснуло во время работы — включите кратковременным нажатием на тормоз).")
     print("   Порт ADB уже зафиксирован в памяти бортового компьютера (VHAL) навсегда!\n")
     print(f"{C_CYAN}КУДА ПЕРЕЙТИ ДАЛЬШЕ?{C_RESET}")
     print(f" {C_GREEN}[1]{C_RESET} Открыть веб-магазин {C_BOLD}EX5 Apps{C_RESET} (https://ex5app.wingie.ru/ — софт от @wingus через браузер)")
@@ -277,11 +289,29 @@ def run_parrot_trust_wizard():
     )
 
 
+def _warn_if_still_locked():
+    """Foolproof guard before opening GeelyTune / EX5 Apps if Parrot/verifier is still active."""
+    lt = getattr(STATE, "last_test", None) or {}
+    if STATE.device_state == "connected" and (lt.get("parrot_locked") or lt.get("verifier_active")):
+        clear_screen()
+        print_banner()
+        print(f"\n{C_RED}{C_BOLD}⚠️  ВНИМАНИЕ: НА ГУ ЕЩЁ НЕ СНЯТА ЗАЩИТА ОТ УСТАНОВКИ ПРИЛОЖЕНИЙ!{C_RESET}\n")
+        print(f"{C_WHITE}Сейчас на машине всё ещё активна проверка подписи Parrot или AutoInstallVerifier.{C_RESET}")
+        print(f"{C_YELLOW}Если открыть браузер сейчас — GeelyTune и сторонние APK выдадут красную ошибку и НЕ установятся.{C_RESET}\n")
+        ans = safe_input(f"{C_GREEN}{C_BOLD}Снять защиту (Пункт 2) прямо сейчас перед открытием браузера? [Y/n] > {C_RESET}", default="y").strip().lower()
+        if ans in ["", "y", "yes", "д", "да", "1"]:
+            run_quick_unlock()
+            return True
+    return False
+
+
 def handle_browser_session(url, site_name, is_geelytune=False):
     """
     Handles launching a browser WebUSB tool, pausing ADB to free the USB port,
     and reliably reclaiming the ADB connection when the user returns.
     """
+    if _warn_if_still_locked():
+        return
     play_sound("step")
     stop_adb_server()
     STATE.log(f"Служба ADB остановлена. Подготовка к {site_name}: {url}", "success")
@@ -378,6 +408,8 @@ def handle_browser_session(url, site_name, is_geelytune=False):
 
 def handle_ex5apps_proxy_session():
     """Launches EX5 Apps with local batch queue overlay (no WebUSB drops) or classic direct mode."""
+    if _warn_if_still_locked():
+        return
     play_sound("step")
     clear_screen()
     print_banner()
@@ -406,7 +438,7 @@ def handle_ex5apps_proxy_session():
         time.sleep(2)
         return
 
-    webbrowser.open(proxy_url)
+    webbrowser.open(proxy_url + "?gt_splash=1")
     STATE.log(f"Запущен умный установщик EX5 Apps: {proxy_url}", "success")
 
     clear_screen()
@@ -489,6 +521,12 @@ def main():
         elif choice == "3":
             play_sound("step")
             run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ")
+            lt = getattr(STATE, "last_test", None) or {}
+            if STATE.status == "success" and STATE.device_state == "connected" and lt.get("needs_unlock"):
+                print(f"\n{C_YELLOW}{C_BOLD}[!] Диагностика показала: защита ещё не снята или не установлен ADB-Toggle.{C_RESET}")
+                ans3 = safe_input(f"{C_GREEN}Запустить экспресс-снятие ограничений (Пункт 2) прямо сейчас? [Y/n] > {C_RESET}", default="y").strip().lower()
+                if ans3 in ["", "y", "yes", "д", "да", "1"]:
+                    run_quick_unlock()
         elif choice == "4":
             handle_browser_session("https://geelytune.github.io", "GeelyTune (твики и помощник ГУ)", is_geelytune=True)
         elif choice == "5":
