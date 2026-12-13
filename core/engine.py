@@ -949,8 +949,8 @@ def test_adb_connection():
         return res
 
     if not connected_devs:
-        reclaim_adb_connection(retries=2, delay=0.8, force_usb_reset=True)
-        connected_devs = [d[0] for d in (STATE.devices_list or []) if d[1] == "device"]
+        if reclaim_adb_connection(retries=2, delay=0.8, force_usb_reset=True) and STATE.device_serial:
+            connected_devs = [STATE.device_serial]
 
     if not connected_devs:
         STATE.device_state = "disconnected"
