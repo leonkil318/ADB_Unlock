@@ -41,7 +41,24 @@ EXTRA_DESCRIPTIONS = {
     "52": "Универсальный видео/аудио плеер с флешки (читает любые форматы, HDPI-масштаб).",
     "59": "Антирадар и предупреждения о камерах, адаптированный под GeelyTune.",
     "61": "Музыкальный плеер с поддержкой Яндекс.Музыки, VK, Deezer и скачиванием треков.",
+    "66": "Утилита для работы с аппаратным GPS-модулем и точности геопозиции на ГУ.",
+    "69": "Настройки звука, эквалайзера и аудиопрофиля для штатной акустики Geely.",
+    "70": "Улучшение точности навигации (Fusion GPS) при плохом приёме спутников.",
+    "71": "Мониторинг параметров электромобиля/гибрида (батарея, расход, телеметрия).",
+    "73": "Быстрые скриншоты экрана мультимедиа автомобиля в одно касание.",
+    "74": "Удобный виджет и календарь событий для рабочего стола ГУ.",
+    "75": "Интеграция и уведомления Telegram на экране автомобиля.",
+    "76": "Расширенный рабочий стол с настраиваемыми виджетами и сеткой иконок.",
+    "77": "Виджет реального запаса хода и остатка заряда на главный экран.",
+    "78": "Помощник и автоматические сценарии комфорта для автомобиля.",
+    "79": "Конструктор авто-сценариев при запуске/поездке (от @dzero75).",
+    "80": "Помощник стабильного автоподключения Wi-Fi и точки доступа на ГУ.",
     "82": "Удобный файловый менеджер для ГУ (работа с флешками, памятью и APK).",
+    "83": "Ставится на ТЕЛЕФОН: пульт управления мультимедиа ГУ (пара к №84).",
+    "84": "Приёмник дистанционного управления на ГУ со смартфона (пара к №83).",
+    "85": "Облегчённая быстрая версия Яндекс Музыки для экрана автомобиля.",
+    "86": "Отображение иконок навигации и уведомлений на проекции HUD и приборке.",
+    "89": "Музыкальный плеер и виджет воспроизведения от проекта CarLyx.",
 }
 
 
@@ -897,9 +914,9 @@ _SPLASH_HTML = """<!doctype html>
   .stars{position:absolute;inset:0;height:60px;background-image:radial-gradient(1.5px 1.5px at 40px 18px,#e2e8f0,transparent),radial-gradient(1px 1px at 140px 32px,#93c5fd,transparent),radial-gradient(1.5px 1.5px at 260px 14px,#f8fafc,transparent),radial-gradient(1px 1px at 390px 26px,#38bdf8,transparent),radial-gradient(1.5px 1.5px at 470px 16px,#e2e8f0,transparent);}
   .stripes{position:absolute;bottom:14px;left:0;width:200%;height:4px;background:repeating-linear-gradient(90deg,#facc15 0 28px,transparent 28px 58px);opacity:.7;animation:road 0.55s linear infinite;}
   @keyframes road{from{transform:translateX(0)}to{transform:translateX(-58px)}}
-  .car{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);width:150px;height:56px;animation:bounce 0.45s ease-in-out infinite alternate;}
+  .car{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);width:186px;height:66px;animation:bounce 0.45s ease-in-out infinite alternate;}
   @keyframes bounce{from{transform:translateX(-50%) translateY(0)}to{transform:translateX(-50%) translateY(-2.5px)}}
-  .beam{position:absolute;right:-70px;top:24px;width:78px;height:22px;background:linear-gradient(90deg,rgba(250,204,21,.45),rgba(250,204,21,0));clip-path:polygon(0 35%,100% 0,100% 100%,0 65%);}
+  .beam{position:absolute;right:-74px;top:27px;width:82px;height:24px;background:linear-gradient(90deg,rgba(224,242,254,.55),rgba(56,189,248,0));clip-path:polygon(0 38%,100% 0,100% 100%,0 62%);}
   .wheel{transform-box:fill-box;transform-origin:center;animation:spin .35s linear infinite;}
   @keyframes spin{to{transform:rotate(360deg)}}
   .puff{position:absolute;bottom:26px;left:calc(50% - 88px);width:12px;height:12px;border-radius:50%;background:rgba(148,163,184,.45);animation:puff .7s ease-out infinite;}
@@ -920,13 +937,31 @@ _SPLASH_HTML = """<!doctype html>
     <div class="puff"></div>
     <div class="car">
       <div class="beam"></div>
-      <svg viewBox="0 0 150 56" width="150" height="56">
-        <path d="M16 36 L22 18 Q28 11 45 11 L88 11 Q104 11 116 21 L138 25 Q144 27 144 34 L144 40 L14 40 Z" fill="#0ea5e9" stroke="#bae6fd" stroke-width="1.5"/>
-        <path d="M36 15 L84 15 Q96 15 104 23 L32 23 Z" fill="#0f172a" opacity=".85"/>
-        <rect x="136" y="28" width="7" height="5" rx="2" fill="#fef08a"/>
-        <rect x="14" y="29" width="5" height="5" rx="1.5" fill="#ef4444"/>
-        <g class="wheel"><circle cx="42" cy="41" r="10" fill="#0f172a" stroke="#94a3b8" stroke-width="2.5"/><circle cx="42" cy="41" r="3" fill="#e2e8f0"/><line x1="42" y1="33" x2="42" y2="49" stroke="#64748b" stroke-width="1.5"/><line x1="34" y1="41" x2="50" y2="41" stroke="#64748b" stroke-width="1.5"/></g>
-        <g class="wheel"><circle cx="114" cy="41" r="10" fill="#0f172a" stroke="#94a3b8" stroke-width="2.5"/><circle cx="114" cy="41" r="3" fill="#e2e8f0"/><line x1="114" y1="33" x2="114" y2="49" stroke="#64748b" stroke-width="1.5"/><line x1="106" y1="41" x2="122" y2="41" stroke="#64748b" stroke-width="1.5"/></g>
+      <svg viewBox="0 0 186 66" width="186" height="66">
+        <defs>
+          <linearGradient id="ex5body" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#38bdf8"/>
+            <stop offset="55%" stop-color="#0284c7"/>
+            <stop offset="100%" stop-color="#0369a1"/>
+          </linearGradient>
+        </defs>
+        <!-- Geely EX5 sleek crossover SUV silhouette + rear roof spoiler -->
+        <path d="M12 44 L14 31 L20 26 L13 23 L26 21 Q38 12 62 11 L104 11 Q124 12 142 23 L168 27 Q177 29 178 37 L176 46 L160 46 A14 14 0 0 0 132 46 L56 46 A14 14 0 0 0 28 46 L12 46 Z" fill="url(#ex5body)" stroke="#bae6fd" stroke-width="1.4"/>
+        <!-- Lower SUV cladding & wheel arches -->
+        <path d="M12 43 L28 43 M56 43 L132 43 M160 43 L176 43" stroke="#0f172a" stroke-width="3" stroke-linecap="round"/>
+        <!-- Panoramic glasshouse & C-pillar kink -->
+        <path d="M38 23 Q48 14 66 14 L103 14 Q118 14 134 24 L42 25 Z" fill="#0f172a" opacity=".9"/>
+        <line x1="82" y1="14" x2="80" y2="24" stroke="#1e293b" stroke-width="2"/>
+        <!-- Flush door handles & sculpted side crease -->
+        <line x1="60" y1="30" x2="68" y2="30" stroke="#e0f2fe" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="94" y1="30" x2="102" y2="30" stroke="#e0f2fe" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M36 35 Q92 33 158 31" fill="none" stroke="#7dd3fc" stroke-width="1" opacity=".6"/>
+        <!-- Signature sharp EX5 LED DRL headlight & full-width taillight bar -->
+        <path d="M161 28 L175 30 L172 33 L159 31 Z" fill="#e0f2fe"/>
+        <rect x="13" y="27" width="12" height="3.5" rx="1.5" fill="#ef4444"/>
+        <!-- Sporty two-tone alloy wheels -->
+        <g class="wheel"><circle cx="42" cy="47" r="11.5" fill="#0f172a" stroke="#94a3b8" stroke-width="2.5"/><circle cx="42" cy="47" r="6" fill="#1e293b" stroke="#cbd5e1" stroke-width="1.2"/><circle cx="42" cy="47" r="2.2" fill="#e2e8f0"/><line x1="42" y1="38" x2="42" y2="56" stroke="#94a3b8" stroke-width="1.5"/><line x1="33" y1="47" x2="51" y2="47" stroke="#94a3b8" stroke-width="1.5"/></g>
+        <g class="wheel"><circle cx="146" cy="47" r="11.5" fill="#0f172a" stroke="#94a3b8" stroke-width="2.5"/><circle cx="146" cy="47" r="6" fill="#1e293b" stroke="#cbd5e1" stroke-width="1.2"/><circle cx="146" cy="47" r="2.2" fill="#e2e8f0"/><line x1="146" y1="38" x2="146" y2="56" stroke="#94a3b8" stroke-width="1.5"/><line x1="137" y1="47" x2="155" y2="47" stroke="#94a3b8" stroke-width="1.5"/></g>
       </svg>
     </div>
   </div>

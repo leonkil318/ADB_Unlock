@@ -155,44 +155,46 @@ def run_full_wizard():
             run_quick_unlock()
 
 
-def run_quick_unlock():
+def run_quick_unlock(auto_confirm=False, skip_post_prompt=False):
     """Runs quick unlock for cars with existing ADB after dealer 2.1.4.5+, 2.2.0 or GMC update."""
-    clear_screen()
-    print_banner()
-    print(f"\n{C_CYAN}{C_BOLD}[*] ПУНКТ 2: СНЯТИЕ ЗАЩИТЫ ПОСЛЕ ОБНОВЛЕНИЯ У ОД (+ УСТАНОВКА ТУМБЛЕРА){C_RESET}\n")
-    print(f"{C_GREEN}{C_BOLD}ℹ️  Официальный скрипт адаптации после обновления у дилера (2.1.4.5+, 2.2.0, GMC)!{C_RESET}")
-    print(f"{C_WHITE}После дилерского обновления установленный ранее тумблер ADB-Toggle стирается — программа вернёт его.{C_RESET}\n")
-    print(f"{C_RED}{C_BOLD}⚠️  ВНИМАНИЕ: ПУНКТ [2] НЕ ОТКРЫВАЕТ ЗАКРЫТЫЙ С ЗАВОДА ПОРТ ADB!{C_RESET}")
-    print(f"{C_YELLOW}Этот пункт предназначен для автомобилей, где ADB УЖЕ НА СВЯЗИ по USB кабелю{C_RESET}")
-    print("(например, вы открывали его ранее, либо обновились у дилера с включенным тумблером).\n")
-    print(f"{C_GREEN}• Перемычка и сброс настроек НЕ ТРЕБУЮТСЯ!{C_RESET}")
-    print("• Скрипт сам безопасно определит, что скрывается под заводской маской T1.0.0:")
-    print("  - На ветке 2.1.3: автоматически применит доверенный ключ Parrot Trust для переключателя;")
-    print("  - На ветке 2.1.4.5: глобально отключит защиту Parrot certificates в build.prop;")
-    print("  - На ветке 2.2.0 / GMC: изолирует оверлеи в scratch (park) и откроет системные разделы;")
-    print("  - На всех версиях: отключит AutoInstallVerifier и заново установит тумблер Geely-ADB-Toggle.\n")
-    print(f"{C_GRAY}Если на автомобиле ADB ещё закрыт с завода — вернитесь назад и выберите [1] (Открыть ADB с нуля).{C_RESET}\n")
+    if not auto_confirm:
+        clear_screen()
+        print_banner()
+        print(f"\n{C_CYAN}{C_BOLD}[*] ПУНКТ 2: СНЯТИЕ ЗАЩИТЫ ПОСЛЕ ОБНОВЛЕНИЯ У ОД (+ УСТАНОВКА ТУМБЛЕРА){C_RESET}\n")
+        print(f"{C_GREEN}{C_BOLD}ℹ️  Официальный скрипт адаптации после обновления у дилера (2.1.4.5+, 2.2.0, GMC)!{C_RESET}")
+        print(f"{C_WHITE}После дилерского обновления установленный ранее тумблер ADB-Toggle стирается — программа вернёт его.{C_RESET}\n")
+        print(f"{C_RED}{C_BOLD}⚠️  ВНИМАНИЕ: ПУНКТ [2] НЕ ОТКРЫВАЕТ ЗАКРЫТЫЙ С ЗАВОДА ПОРТ ADB!{C_RESET}")
+        print(f"{C_YELLOW}Этот пункт предназначен для автомобилей, где ADB УЖЕ НА СВЯЗИ по USB кабелю{C_RESET}")
+        print("(например, вы открывали его ранее, либо обновились у дилера с включенным тумблером).\n")
+        print(f"{C_GREEN}• Перемычка и сброс настроек НЕ ТРЕБУЮТСЯ!{C_RESET}")
+        print("• Скрипт сам безопасно определит, что скрывается под заводской маской T1.0.0:")
+        print("  - На ветке 2.1.3: автоматически применит доверенный ключ Parrot Trust для переключателя;")
+        print("  - На ветке 2.1.4.5: глобально отключит защиту Parrot certificates в build.prop;")
+        print("  - На ветке 2.2.0 / GMC: изолирует оверлеи в scratch (park) и откроет системные разделы;")
+        print("  - На всех версиях: отключит AutoInstallVerifier и заново установит тумблер Geely-ADB-Toggle.\n")
+        print(f"{C_GRAY}Если на автомобиле ADB ещё закрыт с завода — вернитесь назад и выберите [1] (Открыть ADB с нуля).{C_RESET}\n")
 
-    # Guard: check if vehicle responds over ADB
-    if STATE.device_state != "connected":
-        code, stdout, _ = run_adb(["get-state"], timeout=2)
-        if code != 0 or stdout.strip() != "device":
-            print(f"{C_YELLOW}[!] Внимание: автомобиль сейчас не отвечает по ADB.{C_RESET}")
-            print(f"Если ADB закрыт с завода, Пункт [2] не сработает — выберите в меню {C_BOLD}[1] Открыть ADB с нуля{C_RESET}.")
-            print("Если ADB уже был открыт, проверьте плотность подключения кабеля USB-A.\n")
+        # Guard: check if vehicle responds over ADB
+        if STATE.device_state != "connected":
+            code, stdout, _ = run_adb(["get-state"], timeout=2)
+            if code != 0 or stdout.strip() != "device":
+                print(f"{C_YELLOW}[!] Внимание: автомобиль сейчас не отвечает по ADB.{C_RESET}")
+                print(f"Если ADB закрыт с завода, Пункт [2] не сработает — выберите в меню {C_BOLD}[1] Открыть ADB с нуля{C_RESET}.")
+                print("Если ADB уже был открыт, проверьте плотность подключения кабеля USB-A.\n")
 
-    ans = safe_input(f"{C_CYAN}Запустить снятие защиты и установку тумблера? [Enter - Да, 0 - Назад] > {C_RESET}", default="0").strip()
-    if ans == "0":
-        return
+        ans = safe_input(f"{C_CYAN}Запустить снятие защиты и установку тумблера? [Enter - Да, 0 - Назад] > {C_RESET}", default="0").strip()
+        if ans == "0":
+            return
 
     # Run quick unlock
     run_interactive_task(STATE, worker_unlock_and_install, "Снятие защиты установки (Универсально: для всех версий)")
     if STATE.status == "success":
-        post_unlock_prompt()
+        if not skip_post_prompt:
+            post_unlock_prompt()
     elif "timeout" in str(getattr(STATE, "error_raw", "") or "").lower():
         retry = safe_input(f"\n{C_CYAN}Переткнули USB-кабель в машине? [Enter - Повторить Пункт 2 сейчас, 0 - В меню] > {C_RESET}", default="1").strip()
         if retry != "0":
-            run_quick_unlock()
+            run_quick_unlock(auto_confirm=True, skip_post_prompt=skip_post_prompt)
 
 
 def post_unlock_prompt():
@@ -289,20 +291,18 @@ def run_parrot_trust_wizard():
     )
 
 
-def _warn_if_still_locked():
-    """Foolproof guard before opening GeelyTune / EX5 Apps if Parrot/verifier is still active."""
+def _ensure_unlocked_before_browser():
+    """Automatically checks & unlocks Parrot/verifier before opening GeelyTune or EX5 Apps."""
+    check_devices()
+    if STATE.device_state == "connected" and STATE.last_test is None:
+        test_adb_connection()
     lt = getattr(STATE, "last_test", None) or {}
     if STATE.device_state == "connected" and (lt.get("parrot_locked") or lt.get("verifier_active")):
-        clear_screen()
-        print_banner()
-        print(f"\n{C_RED}{C_BOLD}⚠️  ВНИМАНИЕ: НА ГУ ЕЩЁ НЕ СНЯТА ЗАЩИТА ОТ УСТАНОВКИ ПРИЛОЖЕНИЙ!{C_RESET}\n")
-        print(f"{C_WHITE}Сейчас на машине всё ещё активна проверка подписи Parrot или AutoInstallVerifier.{C_RESET}")
-        print(f"{C_YELLOW}Если открыть браузер сейчас — GeelyTune и сторонние APK выдадут красную ошибку и НЕ установятся.{C_RESET}\n")
-        ans = safe_input(f"{C_GREEN}{C_BOLD}Снять защиту (Пункт 2) прямо сейчас перед открытием браузера? [Y/n] > {C_RESET}", default="y").strip().lower()
-        if ans in ["", "y", "yes", "д", "да", "1"]:
-            run_quick_unlock()
-            return True
-    return False
+        print(f"\n{C_YELLOW}{C_BOLD}[!] На ГУ ещё активна проверка подписи (Parrot / верификатор) — снимаем автоматически перед запуском...{C_RESET}")
+        time.sleep(1.5)
+        run_quick_unlock(auto_confirm=True, skip_post_prompt=True)
+        return STATE.status == "success"
+    return True
 
 
 def handle_browser_session(url, site_name, is_geelytune=False):
@@ -310,7 +310,7 @@ def handle_browser_session(url, site_name, is_geelytune=False):
     Handles launching a browser WebUSB tool, pausing ADB to free the USB port,
     and reliably reclaiming the ADB connection when the user returns.
     """
-    if _warn_if_still_locked():
+    if not _ensure_unlocked_before_browser():
         return
     play_sound("step")
     stop_adb_server()
@@ -408,7 +408,7 @@ def handle_browser_session(url, site_name, is_geelytune=False):
 
 def handle_ex5apps_proxy_session():
     """Launches EX5 Apps with local batch queue overlay (no WebUSB drops) or classic direct mode."""
-    if _warn_if_still_locked():
+    if not _ensure_unlocked_before_browser():
         return
     play_sound("step")
     clear_screen()
@@ -523,10 +523,9 @@ def main():
             run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ")
             lt = getattr(STATE, "last_test", None) or {}
             if STATE.status == "success" and STATE.device_state == "connected" and lt.get("needs_unlock"):
-                print(f"\n{C_YELLOW}{C_BOLD}[!] Диагностика показала: защита ещё не снята или не установлен ADB-Toggle.{C_RESET}")
-                ans3 = safe_input(f"{C_GREEN}Запустить экспресс-снятие ограничений (Пункт 2) прямо сейчас? [Y/n] > {C_RESET}", default="y").strip().lower()
-                if ans3 in ["", "y", "yes", "д", "да", "1"]:
-                    run_quick_unlock()
+                print(f"\n{C_YELLOW}{C_BOLD}[!] Диагностика обнаружила активную защиту (или нет ADB-Toggle) — запускаем снятие ограничений автоматически...{C_RESET}")
+                time.sleep(1.5)
+                run_quick_unlock(auto_confirm=True)
         elif choice == "4":
             handle_browser_session("https://geelytune.github.io", "GeelyTune (твики и помощник ГУ)", is_geelytune=True)
         elif choice == "5":
