@@ -174,9 +174,12 @@ def run_quick_unlock(auto_confirm=False, skip_post_prompt=False):
         print("  - На всех версиях: отключит AutoInstallVerifier и заново установит тумблер Geely-ADB-Toggle.\n")
         print(f"{C_GRAY}Если на автомобиле ADB ещё закрыт с завода — вернитесь назад и выберите [1] (Открыть ADB с нуля).{C_RESET}\n")
 
-        # Guard: check if vehicle responds over ADB
+        # Guard: check if vehicle responds over ADB (reclaim automatically if browser held USB)
         if STATE.device_state != "connected":
             code, stdout, _ = run_adb(["get-state"], timeout=2)
+            if code != 0 or stdout.strip() != "device":
+                reclaim_adb_connection(retries=2, delay=0.8, force_usb_reset=True)
+                code, stdout, _ = run_adb(["get-state"], timeout=2)
             if code != 0 or stdout.strip() != "device":
                 print(f"{C_YELLOW}[!] Внимание: автомобиль сейчас не отвечает по ADB.{C_RESET}")
                 print(f"Если ADB закрыт с завода, Пункт [2] не сработает — выберите в меню {C_BOLD}[1] Открыть ADB с нуля{C_RESET}.")
@@ -341,69 +344,16 @@ def handle_browser_session(url, site_name, is_geelytune=False):
 
         print(f"\n{C_CYAN}[*] Завершаем работу с браузером и перехватываем управление ADB назад...{C_RESET}")
 
-        if reclaim_adb_connection(retries=3, delay=0.7):
+        if reclaim_adb_connection(retries=3, delay=0.7, force_usb_reset=True):
             play_sound("success")
             print(f"\n{C_GREEN}{C_BOLD}✅ [УСПЕХ] Связь с ГУ успешно перехвачена назад! ADB активен.{C_RESET}")
             STATE.log("Связь с ГУ успешно перехвачена назад после браузера.", "success")
             test_adb_connection()
-            time.sleep(1.2)
-            break
+            time.sleep(1.0)
         else:
-            play_sound("error")
-            # Detect running browsers on Windows that may be holding WebUSB interface
-            running_browsers = []
-            if os.name == "nt":
-                try:
-                    import subprocess
-                    tl = subprocess.run(
-                        ["tasklist", "/FO", "CSV", "/NH"],
-                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                        text=True, timeout=3
-                    ).stdout.lower()
-                    for exe, label in [
-                        ("chrome.exe", "Google Chrome"),
-                        ("msedge.exe", "Microsoft Edge"),
-                        ("browser.exe", "Яндекс Браузер"),
-                        ("opera.exe", "Opera"),
-                        ("brave.exe", "Brave"),
-                    ]:
-                        if exe in tl:
-                            running_browsers.append((exe, label))
-                except Exception:
-                    pass
-
-            print(f"\n{C_RED}{C_BOLD}⚠️  ВЫ НЕ ЗАКРЫЛИ ВКЛАДКУ САЙТА В БРАУЗЕРЕ (ИЛИ ОТОШЁЛ КАБЕЛЬ)!{C_RESET}")
-            if running_browsers:
-                names = ", ".join(lbl for _, lbl in running_browsers)
-                print(f"{C_YELLOW}Обнаружен запущенный браузер: {names}.{C_RESET}")
-            print(f"{C_WHITE}Пока вкладка с {site_label} открыта, браузер держит USB-порт автомобиля и не отдаёт его программе.{C_RESET}\n")
-            print(f"{C_CYAN}ЧТО СДЕЛАТЬ:{C_RESET}")
-            print(f"  {C_GREEN}[1]{C_RESET} Я закрыл(а) вкладку сайта — попробовать перехватить ADB снова")
-            if running_browsers:
-                print(f"  {C_YELLOW}[2]{C_RESET} Принудительно закрыть браузер и забрать ADB (закроет все окна браузера!)")
-            print(f"  {C_GRAY}[0]{C_RESET} Выйти в главное меню как есть\n")
-
-            retry = safe_input(f"{C_CYAN}Выберите действие > {C_RESET}", default="1").strip()
-            if retry == "2" and running_browsers:
-                import subprocess
-                for exe, _ in running_browsers:
-                    try:
-                        subprocess.run(["taskkill", "/F", "/IM", exe], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    except Exception:
-                        pass
-                time.sleep(1.0)
-                if reclaim_adb_connection(retries=3, delay=0.8):
-                    play_sound("success")
-                    print(f"\n{C_GREEN}{C_BOLD}✅ [УСПЕХ] Браузер закрыт, связь с ГУ перехвачена назад!{C_RESET}")
-                    STATE.log("Браузер закрыт, связь с ГУ успешно перехвачена.", "success")
-                    test_adb_connection()
-                    time.sleep(1.2)
-                    break
-                browser_opened_msg = f"{C_YELLOW}[!] Браузер закрыт, но ГУ не отвечает — проверьте USB-кабель или нажмите тормоз.{C_RESET}\n"
-            elif retry == "0":
-                break
-            else:
-                browser_opened_msg = ""
+            STATE.log("Выход из режима браузера (если ГУ не на связи — при запуске ADB-пунктов порт подхватится автоматически).", "info")
+            time.sleep(0.8)
+        break
 
 
 def handle_ex5apps_proxy_session():
