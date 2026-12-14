@@ -6,6 +6,7 @@ and unlock workflows across Windows, macOS, and Linux without external dependenc
 
 import sys
 import os
+import re
 import json
 import platform
 import subprocess
