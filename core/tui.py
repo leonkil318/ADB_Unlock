@@ -373,11 +373,24 @@ def render_diagnostic_card(state):
         print_single(f"Защита Parrot: {parrot_badge}")
         print_single(f"Верификатор:   {verifier_badge}")
 
+    # 4-stage transparent Roadmap
+    prot_ok = connected and has_test and (not t.get("parrot_locked")) and (not t.get("verifier_active"))
+    tog_ok = connected and has_test and bool(t.get("toggle_installed"))
+    all_ok = connected and has_test and (not t.get("needs_unlock", True))
+    s1 = f"{C_GREEN}[✓] USB/ADB{C_RESET}" if connected else f"{C_YELLOW}[●] USB/ADB{C_RESET}"
+    s2 = f"{C_GREEN}[✓] Снятие защиты{C_RESET}" if prot_ok else (f"{C_YELLOW}[●] Снятие защиты{C_RESET}" if connected else f"{C_GRAY}[ ] Снятие защиты{C_RESET}")
+    s3 = f"{C_GREEN}[✓] ADB-Toggle{C_RESET}" if tog_ok else (f"{C_YELLOW}[●] ADB-Toggle{C_RESET}" if prot_ok else f"{C_GRAY}[ ] ADB-Toggle{C_RESET}")
+    s4 = f"{C_GREEN}[✓] Готово{C_RESET}" if all_ok else f"{C_GRAY}[ ] Готово{C_RESET}"
+    roadmap_line = f"Этап: {s1} -> {s2} -> {s3} -> {s4}"
+    print(f"{C_CYAN}├{'─' * (W - 2)}┤{C_RESET}")
+    p_rm = pad_box_line(roadmap_line, inner)
+    print(f"{C_CYAN}│{C_RESET} {p_rm} {C_CYAN}│{C_RESET}")
+
     print(f"{C_CYAN}└{'─' * (W - 2)}┘{C_RESET}")
 
 
-def render_menu(state):
-    """Renders the action menu adaptively."""
+def render_menu(state, classic_mode=False):
+    """Renders the smart hybrid action menu (or classic manual menu)."""
     W = get_terminal_width()
     inner = W - 4
 
@@ -385,7 +398,14 @@ def render_menu(state):
     connected = t.get("connected", state.device_state == "connected")
     needs_unlock = t.get("needs_unlock", True)
 
-    title_str = "┌─ МЕНЮ ДЕЙСТВИЙ "
+    if classic_mode:
+        title_str = "┌─ КЛАССИЧЕСКОЕ МЕНЮ (РУЧНОЙ РЕЖИМ) "
+    elif connected and needs_unlock:
+        title_str = "┌─ УМНОЕ МЕНЮ (ADB НА СВЯЗИ — ТРЕБУЕТСЯ РАЗБЛОКИРОВКА) "
+    elif connected:
+        title_str = "┌─ УМНОЕ МЕНЮ (ГУ ПОЛНОСТЬЮ ГОТОВО!) "
+    else:
+        title_str = "┌─ УМНОЕ МЕНЮ (АВТОМОБИЛЬ НЕ ПОДКЛЮЧЁН) "
     dash_count = max(2, W - visible_len(title_str) - 1)
     print(f"{C_CYAN}{title_str}{'─' * dash_count}┐{C_RESET}")
 
@@ -393,23 +413,45 @@ def render_menu(state):
         p = pad_box_line(text, inner)
         print(f"{C_CYAN}│{C_RESET} {p} {C_CYAN}│{C_RESET}")
 
-    print_menu_item(f"{C_GREEN}{C_BOLD}[1] Открыть ADB с нуля (Перемычка + Сброс ГУ + Снятие защиты + Тумблер){C_RESET}")
-    if connected and needs_unlock:
-        print_menu_item(f"{C_YELLOW}{C_BOLD}[2] Снять защиту после обновления у ОД (+ Установка тумблера ADB-Toggle){C_RESET}")
+    sound_badge = f"{C_GREEN}[ВКЛ]{C_RESET}" if is_sound_enabled() else f"{C_GRAY}[ВЫКЛ]{C_RESET}"
+
+    if classic_mode:
+        print_menu_item(f"{C_GREEN}{C_BOLD}[1] Открыть ADB с нуля (Перемычка + Сброс ГУ + Снятие защиты + Тумблер){C_RESET}")
+        if connected and needs_unlock:
+            print_menu_item(f"{C_YELLOW}{C_BOLD}[2] Снять защиту после обновления у ОД (+ Установка тумблера ADB-Toggle){C_RESET}")
+        else:
+            print_menu_item(f"{C_WHITE}[2]{C_RESET} Снять защиту после обновления у ОД (+ Установка тумблера ADB-Toggle)")
+        print_menu_item(f"{C_WHITE}[3]{C_RESET} Проверить статус ГУ (Диагностика связи и состояния блокировок)")
+        print_menu_item(f"{C_GREEN}{C_BOLD}[4] Открыть GeelyTune в браузере (твики и помощник ГУ){C_RESET}")
+        print_menu_item(f"{C_WHITE}[5]{C_RESET} Открыть магазин EX5 Apps (@wingus — очередь галочками и автоустановка)")
+        print_menu_item(f"{C_WHITE}[6]{C_RESET} Перезапустить службу ADB (Очистить зависшие процессы)")
+        print_menu_item(f"{C_WHITE}[7]{C_RESET} Звуковые эффекты: {sound_badge}")
+        print_menu_item(f"{C_YELLOW}[8]{C_RESET} Справка: Что делает программа? (Простыми словами)")
+        if t.get("parrot_status_desc") == "hardcoded":
+            print_menu_item(f"{C_YELLOW}{C_BOLD}[T] Установить APK через Parrot Trust (для ранней прошивки < 2.1.4.5){C_RESET}")
+        else:
+            print_menu_item(f"{C_GRAY}[T] Установить APK через Parrot Trust (только для ранних прошивок < 2.1.4.5){C_RESET}")
+        print_menu_item(f"{C_CYAN}[M] Вернуться в умное адаптивное меню{C_RESET}   {C_GRAY}[0] Выход{C_RESET}")
+    elif connected and needs_unlock:
+        print_menu_item(f"{C_GREEN}{C_BOLD}[Enter / 1] Завершить настройку автоматически (Снять защиту + Поставить ADB-Toggle){C_RESET}")
+        print_menu_item(f"{C_WHITE}[2]{C_RESET} Проверить статус ГУ (Диагностика связи и блокировок)")
+        print_menu_item(f"{C_WHITE}[3]{C_RESET} Перезапустить службу ADB / переподключить USB")
+        print_menu_item(f"{C_WHITE}[4]{C_RESET} Открыть GeelyTune в браузере {C_GRAY}(сначала сама снимет защиту){C_RESET}")
+        print_menu_item(f"{C_WHITE}[5]{C_RESET} Открыть магазин EX5 Apps {C_GRAY}(сначала сама снимет защиту){C_RESET}")
+        print_menu_item(f"{C_CYAN}[M] Все пункты вручную{C_RESET}  |  [7] Звук: {sound_badge}  |  [8] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
+    elif connected:
+        print_menu_item(f"{C_GREEN}{C_BOLD}[Enter / 1] Открыть GeelyTune в браузере (твики и помощник ГУ){C_RESET}")
+        print_menu_item(f"{C_CYAN}{C_BOLD}[2] Открыть магазин EX5 Apps (очередь галочками и автоустановка){C_RESET}")
+        print_menu_item(f"{C_WHITE}[3]{C_RESET} Проверить статус ГУ (Диагностика связи и блокировок)")
+        print_menu_item(f"{C_WHITE}[6]{C_RESET} Перезапустить службу ADB")
+        print_menu_item(f"{C_CYAN}[M] Все пункты вручную{C_RESET}  |  [7] Звук: {sound_badge}  |  [8] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
     else:
-        print_menu_item(f"{C_WHITE}[2]{C_RESET} Снять защиту после обновления у ОД (+ Установка тумблера ADB-Toggle)")
-    print_menu_item(f"{C_WHITE}[3]{C_RESET} Проверить статус ГУ (Диагностика связи и состояния блокировок)")
-    print_menu_item(f"{C_GREEN}{C_BOLD}[4] Открыть GeelyTune в браузере (твики и помощник ГУ){C_RESET}")
-    print_menu_item(f"{C_WHITE}[5]{C_RESET} Открыть магазин EX5 Apps (@wingus — очередь галочками и автоустановка)")
-    print_menu_item(f"{C_WHITE}[6]{C_RESET} Перезапустить службу ADB (Очистить зависшие процессы)")
-    sound_badge = f"{C_GREEN}[ ВКЛ ]{C_RESET}" if is_sound_enabled() else f"{C_GRAY}[ ВЫКЛ ]{C_RESET}"
-    print_menu_item(f"{C_WHITE}[7]{C_RESET} Звуковые эффекты: {sound_badge}")
-    print_menu_item(f"{C_YELLOW}[8]{C_RESET} Справка: Что делает программа? (Простыми словами)")
-    if t.get("parrot_status_desc") == "hardcoded":
-        print_menu_item(f"{C_YELLOW}{C_BOLD}[T] Установить APK через Parrot Trust (для ранней прошивки < 2.1.4.5){C_RESET}")
-    else:
-        print_menu_item(f"{C_GRAY}[T] Установить APK через Parrot Trust (только для ранних прошивок < 2.1.4.5){C_RESET}")
-    print_menu_item(f"{C_GRAY}[0] Выход{C_RESET}")
+        print_menu_item(f"{C_GREEN}{C_BOLD}[1] Делаю впервые — порт закрыт с завода (Перемычка + Сброс + Настройка){C_RESET}")
+        print_menu_item(f"{C_YELLOW}{C_BOLD}[2] ADB уже открывал раньше / после дилера — найти USB (Жду кабель){C_RESET}")
+        print_menu_item(f"    {C_GRAY}(Проверьте, что в Toggle/ГТ не включён режим «Накопитель/Флешка»){C_RESET}")
+        print_menu_item(f"{C_WHITE}[3]{C_RESET} Перезапустить службу ADB и поискать машину снова")
+        print_menu_item(f"{C_WHITE}[5]{C_RESET} Открыть магазин EX5 Apps {C_GRAY}(просмотр каталога / подготовка очереди){C_RESET}")
+        print_menu_item(f"{C_CYAN}[M] Все пункты вручную{C_RESET}  |  [7] Звук: {sound_badge}  |  [8] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
 
     print(f"{C_CYAN}└{'─' * (W - 2)}┘{C_RESET}")
 

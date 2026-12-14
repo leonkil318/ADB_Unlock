@@ -422,6 +422,48 @@ def handle_ex5apps_proxy_session():
     test_adb_connection()
 
 
+def wait_for_cable_and_unlock():
+    """Live USB wait + checklist for cars that already had ADB opened earlier (never runs Factory Reset)."""
+    clear_screen()
+    print_banner()
+    print(f"\n{C_YELLOW}{C_BOLD}[*] ПОИСК АВТОМОБИЛЯ ПО USB (ДЛЯ УЖЕ ОТКРЫТОГО ADB){C_RESET}\n")
+    print(f"{C_WHITE}Сброс настроек и перемычка здесь НЕ нужны. Проверьте 2 вещи:{C_RESET}")
+    print("  1. Вытащите и плотно вставьте USB-кабель именно в разъём автомобиля.")
+    print(f"  2. Убедитесь, что в {C_BOLD}ADB-Toggle / GeelyTune{C_RESET} включена {C_GREEN}«Отладка / ADB»{C_RESET}, а НЕ «Накопитель / Флешка».\n")
+    print(f"{C_CYAN}Ожидаем появления ГУ (нажмите Ctrl+C для возврата в меню)...{C_RESET}\n")
+
+    try:
+        if reclaim_adb_connection(retries=1, delay=0.5, force_usb_reset=True):
+            play_sound("success")
+            print(f"{C_GREEN}[OK] Автомобиль найден! Запускаем проверку и настройку...{C_RESET}")
+            time.sleep(0.8)
+            run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ")
+            lt = getattr(STATE, "last_test", None) or {}
+            if STATE.status == "success" and STATE.device_state == "connected" and lt.get("needs_unlock"):
+                run_quick_unlock(auto_confirm=True)
+            return
+
+        for sec in range(60):
+            code, out, _ = run_adb(["get-state"], timeout=2)
+            if code == 0 and out.strip() == "device":
+                play_sound("success")
+                print(f"\n{C_GREEN}{C_BOLD}[OK] Автомобиль вышел на связь! Проверяем статус...{C_RESET}")
+                time.sleep(0.8)
+                run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ")
+                lt = getattr(STATE, "last_test", None) or {}
+                if STATE.status == "success" and STATE.device_state == "connected" and lt.get("needs_unlock"):
+                    run_quick_unlock(auto_confirm=True)
+                return
+            sys.stdout.write(f"\r  Ждём подключение USB... ({sec + 1}/60 сек) ")
+            sys.stdout.flush()
+            time.sleep(1.0)
+        print(f"\n\n{C_YELLOW}[!] За 60 сек устройство не появилось. Если ADB на машине ещё не открывался — выберите Пункт [1].{C_RESET}")
+        time.sleep(2.5)
+    except KeyboardInterrupt:
+        print(f"\n{C_GRAY}Поиск отменён, возвращаемся в меню.{C_RESET}")
+        time.sleep(0.6)
+
+
 def main():
     init_terminal()
     clear_screen()
@@ -441,7 +483,7 @@ def main():
     clear_screen()
     print_banner()
     print(f"\n{C_CYAN}Инициализация модулей и проверка ADB...{C_RESET}")
-    
+
     locate_or_download_adb()
     check_devices()
 
@@ -449,65 +491,126 @@ def main():
     if STATE.device_state == "connected":
         test_adb_connection()
 
+    classic_mode = False
     while True:
         check_devices()
         if STATE.device_state == "connected" and STATE.last_test is None:
             test_adb_connection()
 
+        t_snap = STATE.last_test or {}
+        connected = t_snap.get("connected", STATE.device_state == "connected")
+        needs_unlock = t_snap.get("needs_unlock", True)
+
         clear_screen()
         print_banner()
         render_diagnostic_card(STATE)
-        render_menu(STATE)
+        render_menu(STATE, classic_mode=classic_mode)
         render_recent_logs(STATE, count=4)
 
-        choice = safe_input(f"\n{C_CYAN}{C_BOLD}Выберите пункт меню [0-8, T - Parrot Trust, S - Звук, ? - Справка] > {C_RESET}", default="").strip()
+        if classic_mode:
+            prompt_str = f"\n{C_CYAN}{C_BOLD}Выберите пункт [0-8, T, M - Умное меню] > {C_RESET}"
+        elif connected and needs_unlock:
+            prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (доделать всё автоматически) или выберите [2-5, M, 0] > {C_RESET}"
+        elif connected:
+            prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune) или выберите [2 - Магазин, 3, M, 0] > {C_RESET}"
+        else:
+            prompt_str = f"\n{C_CYAN}{C_BOLD}Выберите вашу ситуацию [1 - Впервые, 2 - Уже открывал, 3, M, 0] > {C_RESET}"
 
-        if choice == "1":
+        choice = safe_input(prompt_str, default="").strip()
+        clow = choice.lower()
+
+        if clow in ["m", "ь"]:
             play_sound("step")
-            run_full_wizard()
-        elif choice == "2":
-            play_sound("step")
-            run_quick_unlock()
-        elif choice == "3":
-            play_sound("step")
-            run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ")
-            lt = getattr(STATE, "last_test", None) or {}
-            if STATE.status == "success" and STATE.device_state == "connected" and lt.get("needs_unlock"):
-                print(f"\n{C_YELLOW}{C_BOLD}[!] Диагностика обнаружила активную защиту (или нет ADB-Toggle) — запускаем снятие ограничений автоматически...{C_RESET}")
-                time.sleep(1.5)
-                run_quick_unlock(auto_confirm=True)
-        elif choice == "4":
-            handle_browser_session("https://geelytune.github.io", "GeelyTune (твики и помощник ГУ)", is_geelytune=True)
-        elif choice == "5":
-            handle_ex5apps_proxy_session()
-        elif choice == "6":
-            play_sound("step")
-            run_interactive_task(STATE, kill_adb_processes, "Перезапуск службы ADB")
-            try:
-                check_devices()
-            except Exception as e:
-                STATE.log(f"Ошибка проверки устройств: {e}", "warning")
-        elif choice.lower() in ["t", "е", "trust"]:
+            classic_mode = not classic_mode
+            continue
+
+        if clow in ["t", "е", "trust"]:
             play_sound("step")
             run_parrot_trust_wizard()
-        elif choice.lower() in ["7", "s", "ы"]:
+            continue
+        elif clow in ["7", "s", "ы"]:
             enabled = toggle_sound()
             status_str = "ВКЛЮЧЕНЫ" if enabled else "ВЫКЛЮЧЕНЫ"
             STATE.log(f"Звуковые эффекты: {status_str}", "info")
-        elif choice.lower() in ["8", "?", "help", "h", "справка", "инфо"]:
+            continue
+        elif clow in ["8", "?", "help", "h", "справка", "инфо"]:
             play_sound("step")
             render_help_screen()
-        elif choice in ["0", "q", "exit", "quit"]:
+            continue
+        elif clow in ["0", "q", "exit", "quit"]:
             conf = safe_input(f"\n{C_YELLOW}Подтвердите выход из программы [0 - Выйти, Enter / 1 - Остаться в меню] > {C_RESET}", default="1").strip()
             if conf in ["0", "y", "yes", "д", "да"]:
                 play_sound("step")
                 stop_adb_server()
                 render_exit_screen(seconds=3)
                 break
+            continue
+
+        if classic_mode:
+            if choice == "1":
+                play_sound("step"); run_full_wizard()
+            elif choice == "2":
+                play_sound("step"); run_quick_unlock()
+            elif choice == "3":
+                play_sound("step")
+                run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ")
+                lt = getattr(STATE, "last_test", None) or {}
+                if STATE.status == "success" and STATE.device_state == "connected" and lt.get("needs_unlock"):
+                    print(f"\n{C_YELLOW}{C_BOLD}[!] Диагностика обнаружила активную защиту — запускаем снятие ограничений автоматически...{C_RESET}")
+                    time.sleep(1.2)
+                    run_quick_unlock(auto_confirm=True)
+            elif choice == "4":
+                handle_browser_session("https://geelytune.github.io", "GeelyTune (твики и помощник ГУ)", is_geelytune=True)
+            elif choice == "5":
+                handle_ex5apps_proxy_session()
+            elif choice == "6":
+                play_sound("step")
+                run_interactive_task(STATE, kill_adb_processes, "Перезапуск службы ADB")
+                try: check_devices()
+                except Exception as e: STATE.log(f"Ошибка проверки устройств: {e}", "warning")
             else:
-                continue
+                time.sleep(0.2)
+        elif connected and needs_unlock:
+            if choice in ["", "1"]:
+                play_sound("step"); run_quick_unlock(auto_confirm=True)
+            elif choice == "2":
+                play_sound("step")
+                run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ")
+            elif choice in ["3", "6"]:
+                play_sound("step")
+                run_interactive_task(STATE, lambda: reclaim_adb_connection(retries=2, delay=0.7, force_usb_reset=True), "Перезапуск службы ADB")
+            elif choice == "4":
+                handle_browser_session("https://geelytune.github.io", "GeelyTune (твики и помощник ГУ)", is_geelytune=True)
+            elif choice == "5":
+                handle_ex5apps_proxy_session()
+            else:
+                time.sleep(0.2)
+        elif connected:
+            if choice in ["", "1", "4"]:
+                handle_browser_session("https://geelytune.github.io", "GeelyTune (твики и помощник ГУ)", is_geelytune=True)
+            elif choice in ["2", "5"]:
+                handle_ex5apps_proxy_session()
+            elif choice == "3":
+                play_sound("step")
+                run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ")
+            elif choice == "6":
+                play_sound("step")
+                run_interactive_task(STATE, kill_adb_processes, "Перезапуск службы ADB")
+            else:
+                time.sleep(0.2)
         else:
-            time.sleep(0.2)
+            if choice == "1":
+                play_sound("step"); run_full_wizard()
+            elif choice == "2":
+                play_sound("step"); wait_for_cable_and_unlock()
+            elif choice in ["3", "6"]:
+                play_sound("step")
+                run_interactive_task(STATE, lambda: reclaim_adb_connection(retries=2, delay=0.7, force_usb_reset=True), "Поиск автомобиля и перезапуск ADB")
+                check_devices()
+            elif choice == "5":
+                handle_ex5apps_proxy_session()
+            else:
+                time.sleep(0.2)
 
 
 
