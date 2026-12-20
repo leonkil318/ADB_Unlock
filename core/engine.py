@@ -1081,9 +1081,13 @@ def test_adb_connection():
     else:
         STATE.log("🔓 Системный верификатор AutoInstallVerifier: ОТКЛЮЧЕН или отсутствует", "success")
 
-    # 6. Check toggle app
-    _, toggle_out, _ = run_adb(["shell", "pm", "list", "packages"], timeout=5)
-    toggle_installed = any(pkg in (toggle_out or "") for pkg in ["com.yahooeu2k.ex5.adbtoggle", "com.geely.adbtoggle", "adbtoggle", "geelyadbtoggle"])
+    # 6. Check toggle app (check both user 10 driver profile and all users)
+    _, toggle_u10, _ = run_adb(["shell", "pm", "list", "packages", "--user", "10"], timeout=5)
+    _, toggle_all, _ = run_adb(["shell", "pm", "list", "packages", "-u"], timeout=5)
+    toggle_out = f"{toggle_u10 or ''}\n{toggle_all or ''}"
+    if not toggle_out.strip():
+        _, toggle_out, _ = run_adb(["shell", "pm", "list", "packages"], timeout=5)
+    toggle_installed = any(pkg in toggle_out for pkg in ["com.yahooeu2k.ex5.adbtoggle", "com.geely.adbtoggle", "adbtoggle", "geelyadbtoggle"])
     if toggle_installed:
         STATE.log("📱 Приложение переключателя ADB-Toggle: уже установлено на ГУ", "info")
     else:
@@ -1805,10 +1809,18 @@ def worker_install_via_parrot_trust(apk_path, app_name=None):
         STATE.set_error("Сертификат не извлечён", "Не удалось извлечь цифровую подпись из APK-файла.", ["Убедитесь, что APK корректно подписан."])
         return
 
-    # Check for public test key
+    # Check for public test key or already-installed matching certificate
     is_public = "android@android.com" in pem or "Android Open Source Project" in pem
+    already_trusted = False
+    if not is_public:
+        c_cat, cur_pem, _ = run_adb(["shell", f"cat '{target_pem}' 2>/dev/null"], timeout=5)
+        if c_cat == 0 and cur_pem and cur_pem.strip() == pem.strip():
+            already_trusted = True
+
     if is_public:
         STATE.log("ℹ️ Приложение подписано общедоступным тестовым ключом Android — добавление сертификата не требуется.", "info")
+    elif already_trusted:
+        STATE.log(f"✅ Сертификат уже установлен в {target_pem} — перезагрузка ГУ не требуется!", "success")
     else:
         STATE.log("🔑 Цифровая подпись успешно извлечена из APK!", "success")
         STATE.log(f"📂 Запись сертификата в хранилище доверенных ключей ГУ: {target_pem}...", "cmd")
@@ -1830,6 +1842,7 @@ def worker_install_via_parrot_trust(apk_path, app_name=None):
                     STATE.set_error("Таймаут перезагрузки ГУ", "ГУ не вышло на связь за 2.5 минуты.", ["Проверьте экран автомобиля и кабель USB (при необходимости нажмите тормоз)."])
                 return
             ensure_root(timeout=30)
+            reclaim_adb_connection(retries=2, delay=1.0, force_usb_reset=True)
             run_adb(["remount"], timeout=15)
 
         run_adb(["shell", "mkdir -p /system/etc/security/parrot"], timeout=5)
@@ -1864,10 +1877,18 @@ def worker_install_via_parrot_trust(apk_path, app_name=None):
         run_adb(["reboot"], timeout=10)
         if not _wait_for_hu_reboot(prev_boot_id, timeout=150, settle=3):
             if not STATE.stop_worker:
-                STATE.set_error("Таймаут перезагрузки ГУ", "ГУ не вышло на связь за 2.5 минуты.", ["Проверьте экран автомобиля и кабель USB (при необходимости нажмите тормоз)."])
+                STATE.set_error(
+                    "Таймаут перезагрузки ГУ",
+                    "ГУ не вышло на связь за 2.5 минуты после добавления сертификата.",
+                    [
+                        "Проверьте экран автомобиля и кабель USB (при необходимости нажмите тормоз).",
+                        "Если на ранней прошивке (2.1.3.x) ADB сбрасывается после перезагрузки — включите ADB в приложении ADB-Toggle на экране ГУ и запустите установку ещё раз (сертификат уже записан, повторный ребут не понадобится).",
+                    ],
+                )
             return
 
         ensure_root(timeout=30)
+        reclaim_adb_connection(retries=2, delay=1.0, force_usb_reset=True)
         run_adb(["wait-for-device"], timeout=5)
 
         # Ожидание стабилизации adbd (как в оригинальном trust.bat settle)
