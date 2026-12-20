@@ -241,7 +241,7 @@ class AppState:
         except Exception:
             pass
 
-    def request_confirm(self, title, lines, auto_default=False):
+    def request_confirm(self, title, lines, auto_default=False, expected_answer=None):
         """Ask the user for confirmation from a worker thread when running in TUI."""
         env_auto = os.environ.get("GEELY_AUTO_CONFIRM")
         if env_auto is not None:
@@ -253,7 +253,7 @@ class AppState:
         ev = threading.Event()
         self._confirm_result = auto_default
         self._confirm_event = ev
-        self._confirm_payload = (title, list(lines))
+        self._confirm_payload = (title, list(lines), expected_answer)
         while not ev.is_set() and not self.stop_worker:
             ev.wait(timeout=0.2)
         self._confirm_payload = None
@@ -1408,19 +1408,21 @@ def safe_remount(timeout=15):
         free_gb = info["free_bytes"] / gb
         est_gb = info["est_scratch_bytes"] / gb
         after_gb = info["after_remount_free_bytes"] / gb
+        est_str = f"{est_gb:.1f}"
         lines = [
-            "На этом ГУ второй слот памяти ещё пустой (0 ГБ — машина с завода не обновлялась).",
-            f"Сейчас в super свободно {free_gb:.2f} ГБ. После adb remount система автоматически",
-            f"зарезервирует половину (~{est_gb:.2f} ГБ) под раздел scratch, и останется ~{after_gb:.2f} ГБ.",
-            "Последствие: при будущем визите к дилеру для обновления до 2.2.0 (~9.6 ГБ) через",
-            "abupdate.zip обновлению может не хватить места (ГУ не сломается, но прошивка отменится).",
-            "Совет: если планируете обновляться до 2.2.0 у ОД (или до 2.1.4.2+ с флешки) — сначала",
-            "обновитесь, а потом открывайте системные разделы.",
+            "На этом ГУ второй слот памяти пустой (0 ГБ — машина с завода не обновлялась).",
+            f"Сейчас в super свободно {free_gb:.1f} ГБ. Первый же adb remount автоматически",
+            f"заберёт половину (~{est_str} ГБ) под раздел scratch, и останется ~{after_gb:.1f} ГБ.",
+            "ПОСЛЕДСТВИЕ («КЛУБ 93%»): при поездке к дилеру на 2.2.0 (нужно ~9.6 ГБ)",
+            "обновление ГАРАНТИРОВАННО упадёт на 93% из-за нехватки места!",
+            "КАК ПРАВИЛЬНО: если планируете к ОД на 2.2.0 или сначала с флешки 2.1.4.2 —",
+            "НАЖМИТЕ ENTER (ОТМЕНА). Постоянный ADB при этом уже работает.",
         ]
         confirmed = STATE.request_confirm(
-            "ПРЕДУПРЕЖДЕНИЕ ПЕРЕД ОТКРЫТИЕМ СИСТЕМЫ (adb remount)",
+            "СТОП! ОПАСНОСТЬ ПОПАСТЬ В «КЛУБ 93%» (adb remount)",
             lines,
             auto_default=False,
+            expected_answer=est_str,
         )
         if not confirmed:
             STATE.log("⏹️ Открытие системных разделов (remount) отменено пользователем — память super не тронута.", "warning")

@@ -627,19 +627,52 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
                 if sys.stdout.isatty():
                     sys.stdout.write("\r" + (" " * (W + 2)) + "\r")
                     sys.stdout.flush()
-                c_title, c_lines = confirm_payload
+                if len(confirm_payload) == 3:
+                    c_title, c_lines, expected_ans = confirm_payload
+                else:
+                    c_title, c_lines = confirm_payload
+                    expected_ans = None
                 play_sound("step")
-                print(f"\n{C_YELLOW}{C_BOLD}[!] {c_title}{C_RESET}")
+
+                inner_box = max(36, W - 4)
+                hdr = f"┌─ ⛔ {c_title} "
+                dashes = max(2, W - visible_len(hdr) - 1)
+                print(f"\n{C_RED}{C_BOLD}{hdr}{'─' * dashes}┐{C_RESET}")
                 for ln in c_lines:
-                    for wl in textwrap.wrap(ln, width=max(40, W - 4), subsequent_indent="   "):
-                        print(f"   {C_WHITE}{wl}{C_RESET}")
-                print(f"\n   {C_YELLOW}[1]{C_RESET} Продолжить и выполнить remount (риск понятен)")
-                print(f"   {C_GREEN}[0]{C_RESET} Отмена — вернуться в меню (безопасно)\n")
-                try:
-                    ans = input(f" {C_CYAN}Ваш выбор [0/1] > {C_RESET}").strip()
-                except (KeyboardInterrupt, EOFError):
-                    ans = "0"
-                state._confirm_result = (ans == "1")
+                    for wl in textwrap.wrap(ln, width=inner_box, subsequent_indent="  "):
+                        p = pad_box_line(f"{C_WHITE}{wl}{C_RESET}", inner_box)
+                        print(f"{C_RED}│{C_RESET} {p} {C_RED}│{C_RESET}")
+                print(f"{C_RED}├{'─' * (W - 2)}┤{C_RESET}")
+
+                if expected_ans:
+                    q1 = pad_box_line(f"{C_GREEN}{C_BOLD}[Enter / 0] ОТМЕНА (безопасно — не трогать super/scratch){C_RESET}", inner_box)
+                    q2 = pad_box_line(f"{C_YELLOW}Чтобы всё равно сделать remount, ответьте на вопрос:{C_RESET}", inner_box)
+                    q3 = pad_box_line(f"{C_WHITE}Сколько ГБ сейчас заберёт scratch? (введите число из текста выше){C_RESET}", inner_box)
+                    print(f"{C_RED}│{C_RESET} {q1} {C_RED}│{C_RESET}")
+                    print(f"{C_RED}│{C_RESET} {q2} {C_RED}│{C_RESET}")
+                    print(f"{C_RED}│{C_RESET} {q3} {C_RED}│{C_RESET}")
+                    print(f"{C_RED}└{'─' * (W - 2)}┘{C_RESET}\n")
+                    try:
+                        ans = input(f" {C_CYAN}Введите число ГБ (или Enter для отмены) > {C_RESET}").strip()
+                    except (KeyboardInterrupt, EOFError):
+                        ans = ""
+                    norm_ans = ans.replace(",", ".")
+                    ok = (norm_ans == expected_ans)
+                    if not ok and ans == "1":
+                        print(f" {C_YELLOW}🛡️ Сработал предохранитель: нажатие «1» не подтверждает remount — отмена!{C_RESET}")
+                    state._confirm_result = ok
+                else:
+                    p1 = pad_box_line(f"{C_YELLOW}[1]{C_RESET} Продолжить и выполнить remount (риск понятен)", inner_box)
+                    p0 = pad_box_line(f"{C_GREEN}[0]{C_RESET} Отмена — вернуться в меню (безопасно)", inner_box)
+                    print(f"{C_RED}│{C_RESET} {p1} {C_RED}│{C_RESET}")
+                    print(f"{C_RED}│{C_RESET} {p0} {C_RED}│{C_RESET}")
+                    print(f"{C_RED}└{'─' * (W - 2)}┘{C_RESET}\n")
+                    try:
+                        ans = input(f" {C_CYAN}Ваш выбор [0/1] > {C_RESET}").strip()
+                    except (KeyboardInterrupt, EOFError):
+                        ans = "0"
+                    state._confirm_result = (ans == "1")
+
                 state._confirm_payload = None
                 confirm_ev.set()
                 continue
