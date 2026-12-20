@@ -1,6 +1,8 @@
 # Runtime logs and emulator state
 core/debug.log
 *.log
+diag_reports/
+GeelyDiag_Kit/
 core/.emulator_state.json*
 core/.emulator_port*
 core/demo_live.py

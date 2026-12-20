@@ -205,6 +205,11 @@ class AppState:
         self.last_test = None
         self.logs = []
         self.stop_worker = False
+        self._in_interactive_task = False
+        self._confirm_event = None
+        self._confirm_payload = None
+        self._confirm_result = False
+        self.confirm_callback = None
 
     def log(self, text, level="info"):
         timestamp = time.strftime("%H:%M:%S")
@@ -235,6 +240,25 @@ class AppState:
                 f.write(entry + "\n")
         except Exception:
             pass
+
+    def request_confirm(self, title, lines, auto_default=False):
+        """Ask the user for confirmation from a worker thread when running in TUI."""
+        env_auto = os.environ.get("GEELY_AUTO_CONFIRM")
+        if env_auto is not None:
+            return env_auto.strip() in ("1", "true", "yes")
+        if callable(self.confirm_callback):
+            return bool(self.confirm_callback(title, lines))
+        if not self._in_interactive_task:
+            return auto_default
+        ev = threading.Event()
+        self._confirm_result = auto_default
+        self._confirm_event = ev
+        self._confirm_payload = (title, list(lines))
+        while not ev.is_set() and not self.stop_worker:
+            ev.wait(timeout=0.2)
+        self._confirm_payload = None
+        self._confirm_event = None
+        return bool(self._confirm_result)
 
     def set_error(self, title, reason="", steps=None, raw=""):
         check_text = (str(reason or "") + " " + str(raw or "") + " " + str(title or "")).strip()
@@ -1065,6 +1089,29 @@ def test_adb_connection():
     else:
         STATE.log("📱 Приложение переключателя ADB-Toggle: не найдено (будет установлено при необходимости)", "info")
 
+    # 7. Check super / scratch layout (Club 93% check)
+    super_status = "unknown"
+    super_badge = ""
+    super_info = {}
+    if root_ok:
+        _, lp_out, _ = run_adb(["shell", "lpdump"], timeout=8)
+        super_info = analyze_super_layout(lp_out)
+        if super_info.get("super_bytes", 0) > 0:
+            if not super_info["has_scratch"]:
+                c_scr, _, _ = run_adb(
+                    ["shell", "[ -e /dev/block/mapper/scratch ] || mount | grep -q ' on /mnt/scratch '"],
+                    timeout=4,
+                )
+                if c_scr == 0:
+                    super_info["has_scratch"] = True
+            super_status, super_badge, s_lvl, s_msg = diagnose_super_status(super_info, parrot_status_desc)
+            if s_msg:
+                STATE.log(s_msg, s_lvl)
+        else:
+            STATE.log("ℹ️ Память super: не удалось прочитать разметку (lpdump).", "info")
+    else:
+        STATE.log("ℹ️ Память super: проверка пропущена (нужен adb root для чтения lpdump).", "info")
+
     needs_unlock = parrot_locked or verifier_active or not toggle_installed
     if needs_unlock:
         recommendation = "quick_unlock"
@@ -1086,6 +1133,9 @@ def test_adb_connection():
         "parrot_status_desc": parrot_status_desc,
         "verifier_active": verifier_active,
         "toggle_installed": toggle_installed,
+        "super_status": super_status,
+        "super_badge": super_badge,
+        "super_info": super_info,
         "needs_unlock": needs_unlock,
         "recommendation": recommendation,
         "message": "ADB активен! Перемычка не требуется." if needs_unlock else "ГУ полностью разблокировано!"
@@ -1213,6 +1263,170 @@ def worker_reboot_and_verify():
 
 
 # ==================== STEP 4: UNLOCK PARROT & INSTALL TOGGLE ====================
+def analyze_super_layout(lpdump_text):
+    """Parse lpdump output to compute super/slot A/slot B/scratch sizes and remount risk."""
+    res = {
+        "super_bytes": 0,
+        "slot_a_bytes": 0,
+        "slot_b_bytes": 0,
+        "scratch_bytes": 0,
+        "has_scratch": False,
+        "free_bytes": 0,
+        "inactive_slot_bytes": 0,
+        "est_scratch_bytes": 0,
+        "after_remount_free_bytes": 0,
+        "risk_empty_slot": False,
+    }
+    if not lpdump_text:
+        return res
+
+    m_super = re.search(
+        r"Partition name:\s*super\b.*?Size:\s*(\d+)\s*bytes",
+        lpdump_text,
+        re.DOTALL,
+    )
+    if m_super:
+        res["super_bytes"] = int(m_super.group(1))
+
+    current_part = None
+    in_extents = False
+    for raw_line in lpdump_text.splitlines():
+        line = raw_line.strip()
+        if line.startswith("Name:"):
+            part = line.split(":", 1)[1].strip()
+            if part in ("super", "default") or part.startswith("siengine_"):
+                current_part = None
+            else:
+                current_part = part
+            in_extents = False
+            continue
+        if line.startswith("Extents:"):
+            in_extents = True
+            continue
+        if line.startswith("------------------------") or line.startswith("Block device table:") or line.startswith("Super partition layout:"):
+            current_part = None
+            in_extents = False
+            continue
+        if in_extents and current_part:
+            m_ext = re.match(r"(\d+)\s+\.\.\s+(\d+)\s+linear\s+super\b", line)
+            if m_ext:
+                start_s = int(m_ext.group(1))
+                end_s = int(m_ext.group(2))
+                b = (end_s - start_s + 1) * 512
+                if current_part == "scratch":
+                    res["scratch_bytes"] += b
+                elif current_part.endswith("_a"):
+                    res["slot_a_bytes"] += b
+                elif current_part.endswith("_b"):
+                    res["slot_b_bytes"] += b
+
+    res["has_scratch"] = res["scratch_bytes"] > 0
+    if res["super_bytes"] > 0:
+        used = res["slot_a_bytes"] + res["slot_b_bytes"] + res["scratch_bytes"]
+        res["free_bytes"] = max(0, res["super_bytes"] - used)
+        res["inactive_slot_bytes"] = min(res["slot_a_bytes"], res["slot_b_bytes"])
+        res["est_scratch_bytes"] = res["free_bytes"] // 2
+        res["after_remount_free_bytes"] = res["free_bytes"] - res["est_scratch_bytes"]
+        res["risk_empty_slot"] = (
+            (not res["has_scratch"])
+            and (res["inactive_slot_bytes"] < 512 * 1024 * 1024)
+            and (res["after_remount_free_bytes"] < 9_800_000_000)
+        )
+    return res
+
+
+def diagnose_super_status(info, parrot_status_desc=""):
+    """Classify super/scratch state for diagnostics (detects Club 93% or virgin slot B risk)."""
+    if not info or info.get("super_bytes", 0) <= 0:
+        return "unknown", "", "info", ""
+
+    gb = 1024 ** 3
+    free_gb = info.get("free_bytes", 0) / gb
+    scratch_gb = info.get("scratch_bytes", 0) / gb
+    has_scratch = bool(info.get("has_scratch"))
+    empty_inactive = info.get("inactive_slot_bytes", 0) < 512 * 1024 * 1024
+    is_220 = (parrot_status_desc == "absent")
+
+    if is_220:
+        if has_scratch:
+            msg = f"✅ Память super: уже на 2.2.0 / GMC (scratch ~{scratch_gb:.2f} ГБ, свободно ~{free_gb:.2f} ГБ)."
+        else:
+            msg = f"✅ Память super: уже на 2.2.0 / GMC (свободно ~{free_gb:.2f} ГБ)."
+        return "ok_220", "OK (2.2.0)", "success", msg
+
+    if has_scratch and empty_inactive and info.get("free_bytes", 0) < 9_800_000_000:
+        msg = (
+            f"⛔ КЛУБ 93%: в super уже создан большой scratch (~{scratch_gb:.2f} ГБ), "
+            f"свободно ~{free_gb:.2f} ГБ при пустом втором слоте. Обновление у дилера до 2.2.0 "
+            f"(нужно ~9.6 ГБ) сейчас упадёт на 93% — ехать к ОД до решения вопроса бесполезно."
+        )
+        return "club93", "КЛУБ 93% (ОД УПАДЁТ)", "error", msg
+
+    if (not has_scratch) and info.get("risk_empty_slot"):
+        msg = (
+            f"⚠️ Память super: второй слот пуст, scratch ещё не создан (свободно ~{free_gb:.2f} ГБ). "
+            f"На 2.2.0 к дилеру ехать МОЖНО, но НЕ запускайте Пункт 2 (remount) до обновления, "
+            f"иначе попадёте в «клуб 93%»."
+        )
+        return "risk_virgin", "РИСК (НЕ ДЕЛАТЬ REMOUNT)", "warning", msg
+
+    if has_scratch:
+        msg = f"✅ Память super: для обновлений безопасно (scratch ~{scratch_gb:.2f} ГБ, свободно ~{free_gb:.2f} ГБ)."
+    else:
+        msg = f"✅ Память super: оба слота заполнены (свободно ~{free_gb:.2f} ГБ, remount безопасен)."
+    return "ok_ota", "OK (ДЛЯ ОД ГОТОВО)", "success", msg
+
+
+def safe_remount(timeout=15):
+    """Check super/lpdump before running `adb remount` to prevent unintended 6.5 GB scratch on virgin 2.1.3.x."""
+    _, lp_out, _ = run_adb(["shell", "lpdump"], timeout=10)
+    info = analyze_super_layout(lp_out)
+
+    if not info["has_scratch"]:
+        c_sc, _, _ = run_adb(
+            ["shell", "[ -e /dev/block/mapper/scratch ] || mount | grep -q ' on /mnt/scratch '"],
+            timeout=5,
+        )
+        if c_sc == 0:
+            info["has_scratch"] = True
+
+    if info["has_scratch"]:
+        STATE.log("ℹ️ Раздел scratch уже создан на ГУ — remount не заберёт дополнительное место.", "info")
+    elif info["super_bytes"] > 0 and not info["risk_empty_slot"]:
+        gb = 1024 ** 3
+        STATE.log(
+            f"ℹ️ Проверка super: оба слота заполнены (свободно {info['free_bytes'] / gb:.2f} ГБ), "
+            f"scratch займёт ~{info['est_scratch_bytes'] / gb:.2f} ГБ — безопасно для обновлений.",
+            "info",
+        )
+    elif info["risk_empty_slot"]:
+        gb = 1024 ** 3
+        free_gb = info["free_bytes"] / gb
+        est_gb = info["est_scratch_bytes"] / gb
+        after_gb = info["after_remount_free_bytes"] / gb
+        lines = [
+            "На этом ГУ второй слот памяти ещё пустой (0 ГБ — машина с завода не обновлялась).",
+            f"Сейчас в super свободно {free_gb:.2f} ГБ. После adb remount система автоматически",
+            f"зарезервирует половину (~{est_gb:.2f} ГБ) под раздел scratch, и останется ~{after_gb:.2f} ГБ.",
+            "Последствие: при будущем визите к дилеру для обновления до 2.2.0 (~9.6 ГБ) через",
+            "abupdate.zip обновлению может не хватить места (ГУ не сломается, но прошивка отменится).",
+            "Совет: если планируете обновляться до 2.2.0 у ОД (или до 2.1.4.2+ с флешки) — сначала",
+            "обновитесь, а потом открывайте системные разделы.",
+        ]
+        confirmed = STATE.request_confirm(
+            "ПРЕДУПРЕЖДЕНИЕ ПЕРЕД ОТКРЫТИЕМ СИСТЕМЫ (adb remount)",
+            lines,
+            auto_default=False,
+        )
+        if not confirmed:
+            STATE.log("⏹️ Открытие системных разделов (remount) отменено пользователем — память super не тронута.", "warning")
+            STATE.set_status("cancelled", "Отменено пользователем перед remount")
+            return False, -1, "", "user_cancelled"
+
+    code_rem, out_rem, err_rem = run_adb(["remount"], timeout=timeout)
+    return True, code_rem, out_rem, err_rem
+
+
 def worker_unlock_and_install():
     """Executes unlock-hu.sh and installs Geely-ADB-Toggle apk."""
     STATE.set_status("working", "Снятие ограничений установки и настройка системы...", 4)
@@ -1306,8 +1520,11 @@ def worker_unlock_and_install():
             is_early_parrot = True
             break
         elif "GT:REMOUNT" in out:
-            STATE.log("🔄 Открываем системный раздел диска ГУ для записи (remount)...", "info")
-            run_adb(["remount"], timeout=15)
+            STATE.log("🔄 Проверка разметки super перед открытием системного раздела (remount)...", "info")
+            proceed, _, _, _ = safe_remount(timeout=15)
+            if not proceed:
+                run_adb(["shell", "rm -f /data/local/tmp/gt-unlock.remount"], timeout=5)
+                return
             time.sleep(2)
         elif "GT:REBOOT" in out:
             STATE.set_status("working", "Перезагрузка ГУ (экран погаснет, это норма!). Ожидаем загрузку...", 4)
@@ -1597,7 +1814,9 @@ def worker_install_via_parrot_trust(apk_path, app_name=None):
         STATE.log(f"📂 Запись сертификата в хранилище доверенных ключей ГУ: {target_pem}...", "cmd")
 
         ensure_root(timeout=15)
-        code_rem, out_rem, err_rem = run_adb(["remount"], timeout=15)
+        proceed, code_rem, out_rem, err_rem = safe_remount(timeout=15)
+        if not proceed:
+            return
         if "reboot" in (out_rem + err_rem).lower():
             STATE.set_status("working", "Перезагрузка ГУ для remount (экран погаснет, это норма!)...")
             STATE.log("⚠️ ВНИМАНИЕ: ЭКРАН АВТОМОБИЛЯ СЕЙЧАС ПОГАСНЕТ И ПЕРЕЗАГРУЗИТСЯ!", "warning")

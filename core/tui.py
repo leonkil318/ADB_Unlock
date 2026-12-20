@@ -303,13 +303,26 @@ def render_diagnostic_card(state):
             verifier_badge = f"{C_YELLOW}[ АКТИВЕН ]{C_RESET}"
         else:
             verifier_badge = f"{C_GREEN}[ ОТКЛЮЧЕН ]{C_RESET}"
+
+        s_stat = t.get("super_status", "")
+        s_text = t.get("super_badge", "")
+        if s_stat == "club93":
+            super_badge = f"{C_RED}[ {s_text} ]{C_RESET}"
+        elif s_stat == "risk_virgin":
+            super_badge = f"{C_YELLOW}[ {s_text} ]{C_RESET}"
+        elif s_stat in ("ok_220", "ok_ota"):
+            super_badge = f"{C_GREEN}[ {s_text} ]{C_RESET}"
+        else:
+            super_badge = f"{C_GRAY}[ НЕ ПРОВЕРЕНО ]{C_RESET}"
     elif connected:
         parrot_badge = f"{C_GRAY}[ НЕ ПРОВЕРЕНО ]{C_RESET}"
         verifier_badge = f"{C_GRAY}[ НЕ ПРОВЕРЕНО ]{C_RESET}"
+        super_badge = f"{C_GRAY}[ НЕ ПРОВЕРЕНО ]{C_RESET}"
         os_info = f"{C_GRAY}Нажмите [3] для теста{C_RESET}"
     else:
         parrot_badge = f"{C_GRAY}[ - ]{C_RESET}"
         verifier_badge = f"{C_GRAY}[ - ]{C_RESET}"
+        super_badge = f"{C_GRAY}[ - ]{C_RESET}"
 
     emu_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".emulator_state.json")
     emu_info = ""
@@ -360,6 +373,10 @@ def render_diagnostic_card(state):
         pad1 = " " * max(0, col1_w - visible_len(l3_c1))
         pad2 = " " * max(0, col2_w - visible_len(l3_c2))
         print(f"{C_CYAN}│{C_RESET} {l3_c1}{pad1}{l3_c2}{pad2} {C_CYAN}│{C_RESET}")
+
+        if connected and has_test and t.get("super_badge"):
+            p_sup = pad_box_line(f"Память super:  {super_badge}", inner)
+            print(f"{C_CYAN}│{C_RESET} {p_sup} {C_CYAN}│{C_RESET}")
     else:
         # Stacked layout for compact terminal
         def print_single(text):
@@ -372,6 +389,8 @@ def render_diagnostic_card(state):
         print_single(f"ОС ГУ:         {C_CYAN}{os_info}{C_RESET}")
         print_single(f"Защита Parrot: {parrot_badge}")
         print_single(f"Верификатор:   {verifier_badge}")
+        if connected and has_test and t.get("super_badge"):
+            print_single(f"Память super:  {super_badge}")
 
     # 4-stage transparent Roadmap
     prot_ok = connected and has_test and (not t.get("parrot_locked")) and (not t.get("verifier_active"))
@@ -556,6 +575,9 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
     state.stop_worker = False
     state.status = "running"
     state.last_error_details = None
+    state._in_interactive_task = True
+    state._confirm_payload = None
+    state._confirm_event = None
     worker_finished = threading.Event()
     play_sound("step")
 
@@ -599,6 +621,29 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
                         print(f" {col}{wrapped_line}{C_RESET}")
                 last_log_count = current_len
 
+            confirm_payload = getattr(state, "_confirm_payload", None)
+            confirm_ev = getattr(state, "_confirm_event", None)
+            if confirm_payload is not None and confirm_ev is not None:
+                if sys.stdout.isatty():
+                    sys.stdout.write("\r" + (" " * (W + 2)) + "\r")
+                    sys.stdout.flush()
+                c_title, c_lines = confirm_payload
+                play_sound("step")
+                print(f"\n{C_YELLOW}{C_BOLD}[!] {c_title}{C_RESET}")
+                for ln in c_lines:
+                    for wl in textwrap.wrap(ln, width=max(40, W - 4), subsequent_indent="   "):
+                        print(f"   {C_WHITE}{wl}{C_RESET}")
+                print(f"\n   {C_YELLOW}[1]{C_RESET} Продолжить и выполнить remount (риск понятен)")
+                print(f"   {C_GREEN}[0]{C_RESET} Отмена — вернуться в меню (безопасно)\n")
+                try:
+                    ans = input(f" {C_CYAN}Ваш выбор [0/1] > {C_RESET}").strip()
+                except (KeyboardInterrupt, EOFError):
+                    ans = "0"
+                state._confirm_result = (ans == "1")
+                state._confirm_payload = None
+                confirm_ev.set()
+                continue
+
             if sys.stdout.isatty():
                 frame = spinner_frames[idx % len(spinner_frames)]
                 status_text = state.status_message[:max(10, W - 14)]
@@ -640,6 +685,9 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
         if state.status == "success":
             play_sound("success")
             print(f"\n{C_GREEN}{C_BOLD}[OK] ОПЕРАЦИЯ УСПЕШНО ЗАВЕРШЕНА!{C_RESET}")
+        elif state.status == "cancelled":
+            play_sound("step")
+            print(f"\n{C_YELLOW}{C_BOLD}[!] ОПЕРАЦИЯ ОТМЕНЕНА ПОЛЬЗОВАТЕЛЕМ (ПАМЯТЬ ГУ НЕ ТРОНУТА).{C_RESET}")
         elif state.status == "error":
             play_sound("error")
             err = getattr(state, "last_error_details", None)
@@ -653,6 +701,8 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
         state.stop_worker = True
         play_sound("step")
         print(f"\n\n{C_YELLOW}[!] Операция прервана пользователем.{C_RESET}")
+    finally:
+        state._in_interactive_task = False
 
     print()
     try:
