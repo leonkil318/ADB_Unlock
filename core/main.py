@@ -251,15 +251,26 @@ def run_parrot_trust_wizard():
     print(f" • {C_GREEN}Если у вас прошивка 2.1.4.5+ или 2.2.0 — вам это НЕ НУЖНО!{C_RESET}")
     print("   (используйте пункт [2] в меню, и любые APK будут ставиться без ограничений).\n")
 
-    # Look for any apk files in workspace or core
+    # Look for any apk files next to executable, in cwd, workspace root, or core
     found_apks = []
+    seen_real = set()
+    search_dirs = []
+    if getattr(sys, "frozen", False):
+        exe_dir = os.path.dirname(os.path.abspath(sys.executable))
+        search_dirs.extend([exe_dir, os.path.join(exe_dir, "apk")])
+    cwd = os.path.abspath(os.getcwd())
+    search_dirs.extend([cwd, os.path.join(cwd, "apk")])
     root_dir = os.path.dirname(CURRENT_DIR)
-    for search_dir in [root_dir, CURRENT_DIR]:
+    search_dirs.extend([root_dir, os.path.join(root_dir, "apk"), CURRENT_DIR])
+
+    for search_dir in search_dirs:
         if os.path.isdir(search_dir):
-            for f in os.listdir(search_dir):
+            for f in sorted(os.listdir(search_dir)):
                 if f.lower().endswith(".apk") and not f.startswith("."):
-                    full_p = os.path.join(search_dir, f)
-                    if full_p not in found_apks:
+                    full_p = os.path.abspath(os.path.join(search_dir, f))
+                    norm_p = os.path.normcase(full_p)
+                    if norm_p not in seen_real:
+                        seen_real.add(norm_p)
                         found_apks.append(full_p)
 
     if found_apks:
