@@ -1154,7 +1154,7 @@ def test_adb_connection():
 def worker_catch_factory_reset():
     """Continuously waits for device reboot, grants root, and sets VHAL property with adaptive 2.2.0 support."""
     STATE.set_status("working", "Ожидание перезагрузки ГУ после сброса настроек... Не закрывайте окно!", 2)
-    STATE.log("ВНИМАНИЕ: На экране авто перейдите: «Основное приложение» ➔ «Мой автомобиль» ➔ «Сброс к заводским настройкам» и согласитесь с предупреждениями.", "warning")
+    STATE.log("ВНИМАНИЕ: На экране авто перейдите: «Основное приложение» -> «Мой автомобиль» -> «Сброс к заводским настройкам» и согласитесь с предупреждениями.", "warning")
     STATE.log("💡 Как это работает: при сбросе система кратковременно открывает 20-секундное сервисное окно. Программа непрерывно сканирует USB и молниеносно фиксирует постоянный ADB.", "info")
 
     vhal_cmd = "/system/bin/lshal debug android.hardware.automotive.vehicle@2.0::IVehicle/default --set 557872680 i 0 a 0"

@@ -568,7 +568,7 @@ def print_error_card(err):
     print(f"{C_RED}└{'─' * (W - 2)}┘{C_RESET}")
 
 
-def run_interactive_task(state, task_fn, title="Выполнение операции"):
+def run_interactive_task(state, task_fn, title="Выполнение операции", auto_continue=False):
     """Runs a background task while streaming live logs and an animated spinner adaptively."""
     clear_screen()
     print_banner()
@@ -741,6 +741,11 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
         print(f"\n\n{C_YELLOW}[!] Операция прервана пользователем.{C_RESET}")
     finally:
         state._in_interactive_task = False
+
+    if auto_continue and state.status == "success":
+        print(f"\n{C_GRAY}Переход к следующему шагу...{C_RESET}")
+        time.sleep(1.5)
+        return
 
     print()
     try:

@@ -113,7 +113,7 @@ def run_full_wizard():
         return
 
     # Step 2: Catch factory reset
-    run_interactive_task(STATE, worker_catch_factory_reset, "Шаг 2: Ожидание сброса настроек ГУ и фиксация VHAL")
+    run_interactive_task(STATE, worker_catch_factory_reset, "Шаг 2: Ожидание сброса настроек ГУ и фиксация VHAL", auto_continue=True)
     if STATE.status != "success":
         return
 
@@ -137,7 +137,7 @@ def run_full_wizard():
     ans = safe_input(f"{C_CYAN}Готовы перезагрузить ГУ и продолжить? [Enter - Да, 0 - Отмена] > {C_RESET}", default="1").strip()
     if ans == "0":
         return
-    run_interactive_task(STATE, worker_reboot_and_verify, "Шаг 3: Перезагрузка ГУ и проверка постоянного ADB")
+    run_interactive_task(STATE, worker_reboot_and_verify, "Шаг 3: Перезагрузка ГУ и проверка постоянного ADB", auto_continue=True)
     if STATE.status != "success":
         if "timeout" in str(getattr(STATE, "error_raw", "") or "").lower():
             retry = safe_input(f"\n{C_CYAN}Переткнули USB-кабель в машине? [Enter - Продолжить с Пункта 2 (без перемычки), 0 - В меню] > {C_RESET}", default="1").strip()
@@ -146,7 +146,7 @@ def run_full_wizard():
         return
 
     # Step 4: Unlock Parrot & Install Toggle
-    run_interactive_task(STATE, worker_unlock_and_install, "Шаг 4: Снятие Parrot, отключение верификатора и установка тумблера")
+    run_interactive_task(STATE, worker_unlock_and_install, "Шаг 4: Снятие Parrot, отключение верификатора и установка тумблера", auto_continue=True)
     if STATE.status == "success":
         post_unlock_prompt()
     elif "timeout" in str(getattr(STATE, "error_raw", "") or "").lower():
@@ -190,7 +190,7 @@ def run_quick_unlock(auto_confirm=False, skip_post_prompt=False):
             return
 
     # Run quick unlock
-    run_interactive_task(STATE, worker_unlock_and_install, "Снятие защиты установки (Универсально: для всех версий)")
+    run_interactive_task(STATE, worker_unlock_and_install, "Снятие защиты установки (Универсально: для всех версий)", auto_continue=True)
     if STATE.status == "success":
         if not skip_post_prompt:
             post_unlock_prompt()
@@ -463,7 +463,7 @@ def wait_for_cable_and_unlock():
             play_sound("success")
             print(f"{C_GREEN}[OK] Автомобиль найден! Запускаем проверку и настройку...{C_RESET}")
             time.sleep(0.8)
-            run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ")
+            run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ", auto_continue=True)
             lt = getattr(STATE, "last_test", None) or {}
             if STATE.status == "success" and STATE.device_state == "connected" and lt.get("needs_unlock"):
                 run_quick_unlock(auto_confirm=True)
@@ -475,7 +475,7 @@ def wait_for_cable_and_unlock():
                 play_sound("success")
                 print(f"\n{C_GREEN}{C_BOLD}[OK] Автомобиль вышел на связь! Проверяем статус...{C_RESET}")
                 time.sleep(0.8)
-                run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ")
+                run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ", auto_continue=True)
                 lt = getattr(STATE, "last_test", None) or {}
                 if STATE.status == "success" and STATE.device_state == "connected" and lt.get("needs_unlock"):
                     run_quick_unlock(auto_confirm=True)
@@ -585,7 +585,7 @@ def main():
             if is_213:
                 if choice in ["", "1", "3"]:
                     play_sound("step")
-                    run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ")
+                    run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ", auto_continue=True)
                 elif choice in ["2", "6"]:
                     play_sound("step")
                     run_interactive_task(STATE, lambda: reclaim_adb_connection(retries=2, delay=0.7, force_usb_reset=True), "Перезапуск службы ADB")
@@ -598,7 +598,7 @@ def main():
                     handle_ex5apps_proxy_session()
                 elif choice == "3":
                     play_sound("step")
-                    run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ")
+                    run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ", auto_continue=True)
                 elif choice == "6":
                     play_sound("step")
                     run_interactive_task(STATE, kill_adb_processes, "Перезапуск службы ADB")
@@ -610,7 +610,7 @@ def main():
                 play_sound("step"); run_quick_unlock(auto_confirm=True)
             elif choice == "2":
                 play_sound("step")
-                run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ")
+                run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ", auto_continue=True)
             elif choice in ["3", "6"]:
                 play_sound("step")
                 run_interactive_task(STATE, lambda: reclaim_adb_connection(retries=2, delay=0.7, force_usb_reset=True), "Перезапуск службы ADB")
@@ -631,7 +631,7 @@ def main():
                     handle_ex5apps_proxy_session()
             elif choice == "3":
                 play_sound("step")
-                run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ")
+                run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ", auto_continue=True)
             elif choice == "6":
                 play_sound("step")
                 run_interactive_task(STATE, kill_adb_processes, "Перезапуск службы ADB")
