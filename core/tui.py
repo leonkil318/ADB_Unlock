@@ -772,12 +772,12 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
 
 
 def render_firmware_version_table(W=None):
-    """Renders the community firmware identification table (by @icmprequest / Dmitry L)."""
+    """Renders the community firmware identification table."""
     if W is None:
         W = get_terminal_width()
     inner = W - 4
 
-    t = "┌─ [МАСКА T1.0.0] КАК ОПРЕДЕЛИТЬ ПРОШИВКУ ДО РАЗБОРКИ (Dmitry L / @icmprequest) "
+    t = "┌─ [МАСКА T1.0.0] КАК ОПРЕДЕЛИТЬ ПРОШИВКУ ДО РАЗБОРКИ "
     dash = max(2, W - visible_len(t) - 1)
     print(f"\n{C_CYAN}{t}{'─' * dash}┐{C_RESET}")
 
@@ -830,7 +830,7 @@ def render_firmware_version_table(W=None):
     wrap_row("[!] ВАЖНО ДЛЯ BELGEE X80: на 2.2.0 (RC11) лимитер скорости есть на EX5 EM-i, но на Belgee X80 его НЕТ!", C_YELLOW)
     wrap_row("    Поэтому обязательно проверяйте строку v26.09.20.4843.RC11 в Настройках — на ней салон не разбирать!", C_RED)
     wrap_row("    Также на 2.2.0 добавили магазин и навигатор, но они могут пропадать из списка приложений.", C_GRAY)
-    wrap_row("Благодарность за таблицу версий: Dmitry L (@icmprequest)", C_CYAN)
+    wrap_row("Таблица составлена по данным сообщества владельцев Geely EX5.", C_CYAN)
     print(f"{C_CYAN}└{'─' * (W - 2)}┘{C_RESET}")
 
 
