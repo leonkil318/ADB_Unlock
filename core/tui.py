@@ -448,8 +448,12 @@ def render_menu(state, classic_mode=False):
             print_menu_item(f"{C_GREEN}{C_BOLD}[Enter / 1] Открыть GeelyTune в браузере (только сам ГТ, без панели/GMB){C_RESET}")
             if not t.get("verifier_active"):
                 print_menu_item(f"{C_CYAN}[2] Открыть магазин EX5 Apps (установка обычных APK){C_RESET}")
-            print_menu_item(f"{C_WHITE}[3]{C_RESET} Проверить статус ГУ (Диагностика)")
-        print_menu_item(f"[7] Звук: {sound_badge}  |  [8] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
+                print_menu_item(f"{C_WHITE}[3]{C_RESET} Проверить статус ГУ (Диагностика)")
+                print_menu_item(f"{C_WHITE}[4]{C_RESET} Перезапустить службу ADB")
+            else:
+                print_menu_item(f"{C_WHITE}[2]{C_RESET} Проверить статус ГУ (Диагностика)")
+                print_menu_item(f"{C_WHITE}[3]{C_RESET} Перезапустить службу ADB")
+        print_menu_item(f"[S] Звук: {sound_badge}  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
     elif connected and needs_unlock:
         print_menu_item(f"{C_GREEN}{C_BOLD}[Enter / 1] Завершить настройку автоматически (Снять защиту + Поставить ADB-Toggle){C_RESET}")
         print_menu_item(f"{C_WHITE}[2]{C_RESET} Проверить статус ГУ (Диагностика связи и блокировок)")
@@ -459,7 +463,7 @@ def render_menu(state, classic_mode=False):
             print_menu_item(f"{C_YELLOW}{C_BOLD}[T] Установить APK через Parrot Trust (для 2.1.3.x){C_RESET}")
         else:
             print_menu_item(f"{C_WHITE}[5]{C_RESET} Открыть магазин EX5 Apps {C_GRAY}(сначала сама снимет защиту){C_RESET}")
-        print_menu_item(f"[7] Звук: {sound_badge}  |  [8] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
+        print_menu_item(f"[S] Звук: {sound_badge}  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
     elif connected:
         print_menu_item(f"{C_GREEN}{C_BOLD}[Enter / 1] Открыть GeelyTune в браузере (компоненты и помощник ГУ){C_RESET}")
         if is_213:
@@ -467,15 +471,15 @@ def render_menu(state, classic_mode=False):
         else:
             print_menu_item(f"{C_CYAN}{C_BOLD}[2] Открыть магазин EX5 Apps (очередь галочками и автоустановка){C_RESET}")
         print_menu_item(f"{C_WHITE}[3]{C_RESET} Проверить статус ГУ (Диагностика связи и блокировок)")
-        print_menu_item(f"{C_WHITE}[6]{C_RESET} Перезапустить службу ADB")
-        print_menu_item(f"[7] Звук: {sound_badge}  |  [8] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
+        print_menu_item(f"{C_WHITE}[4]{C_RESET} Перезапустить службу ADB")
+        print_menu_item(f"[S] Звук: {sound_badge}  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
     else:
         print_menu_item(f"{C_GREEN}{C_BOLD}[1] Делаю впервые — порт закрыт с завода (Перемычка + Сброс + Настройка){C_RESET}")
         print_menu_item(f"{C_YELLOW}{C_BOLD}[2] ADB уже открывал раньше / после дилера — найти USB (Жду кабель){C_RESET}")
         print_menu_item(f"    {C_GRAY}(Проверьте, что в Toggle/ГТ не включён режим «Накопитель/Флешка»){C_RESET}")
         print_menu_item(f"{C_WHITE}[3]{C_RESET} Перезапустить службу ADB и поискать машину снова")
-        print_menu_item(f"{C_WHITE}[5]{C_RESET} Открыть магазин EX5 Apps {C_GRAY}(просмотр каталога / подготовка очереди){C_RESET}")
-        print_menu_item(f"[7] Звук: {sound_badge}  |  [8] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
+        print_menu_item(f"{C_WHITE}[4]{C_RESET} Открыть магазин EX5 Apps {C_GRAY}(просмотр каталога / подготовка очереди){C_RESET}")
+        print_menu_item(f"[S] Звук: {sound_badge}  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
 
     print(f"{C_CYAN}└{'─' * (W - 2)}┘{C_RESET}")
 

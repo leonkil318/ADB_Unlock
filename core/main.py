@@ -519,21 +519,23 @@ def main():
 
         if connected and is_virgin:
             if is_213:
-                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (Проверить статус) или выберите [2, 7, 8, 0] > {C_RESET}"
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (Проверить статус) или выберите [2, S, ?, 0] > {C_RESET}"
+            elif not lt.get("verifier_active"):
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune без панели/GMB) или выберите [2-4, S, ?, 0] > {C_RESET}"
             else:
-                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune без панели/GMB) или выберите [2, 3, 7, 8, 0] > {C_RESET}"
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune без панели/GMB) или выберите [2, 3, S, ?, 0] > {C_RESET}"
         elif connected and needs_unlock:
             if is_213:
-                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (доделать всё автоматически) или выберите [2-4, T, 7, 8, 0] > {C_RESET}"
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (доделать всё автоматически) или выберите [2-4, T, S, ?, 0] > {C_RESET}"
             else:
-                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (доделать всё автоматически) или выберите [2-5, 7, 8, 0] > {C_RESET}"
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (доделать всё автоматически) или выберите [2-5, S, ?, 0] > {C_RESET}"
         elif connected:
             if is_213:
-                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune) или выберите [2 - Parrot Trust, 3, 6-8, 0] > {C_RESET}"
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune) или выберите [2 - Parrot Trust, 3, 4, S, ?, 0] > {C_RESET}"
             else:
-                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune) или выберите [2 - Магазин, 3, 6-8, 0] > {C_RESET}"
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune) или выберите [2 - Магазин, 3, 4, S, ?, 0] > {C_RESET}"
         else:
-            prompt_str = f"\n{C_CYAN}{C_BOLD}Выберите вашу ситуацию [1 - Впервые, 2 - Уже открывал, 3, 5, 7, 8, 0] > {C_RESET}"
+            prompt_str = f"\n{C_CYAN}{C_BOLD}Выберите вашу ситуацию [1 - Впервые, 2 - Уже открывал, 3, 4, S, ?, 0] > {C_RESET}"
 
         choice = safe_input(prompt_str, default="").strip()
         clow = choice.lower()
@@ -572,18 +574,28 @@ def main():
                 else:
                     time.sleep(0.2)
             else:
-                if choice in ["", "1", "4"]:
+                if choice in ["", "1"]:
                     handle_browser_session("https://geelytune.github.io", "GeelyTune (без Нижней панели и GMB)", is_geelytune=True)
-                elif choice in ["2", "5"] and not lt.get("verifier_active"):
-                    handle_ex5apps_proxy_session()
-                elif choice == "3":
-                    play_sound("step")
-                    run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ", auto_continue=True)
-                elif choice == "6":
-                    play_sound("step")
-                    run_interactive_task(STATE, kill_adb_processes, "Перезапуск службы ADB")
+                elif not lt.get("verifier_active"):
+                    if choice == "2":
+                        handle_ex5apps_proxy_session()
+                    elif choice == "3":
+                        play_sound("step")
+                        run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ", auto_continue=True)
+                    elif choice in ["4", "6"]:
+                        play_sound("step")
+                        run_interactive_task(STATE, kill_adb_processes, "Перезапуск службы ADB")
+                    else:
+                        time.sleep(0.2)
                 else:
-                    time.sleep(0.2)
+                    if choice == "2":
+                        play_sound("step")
+                        run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ", auto_continue=True)
+                    elif choice in ["3", "6"]:
+                        play_sound("step")
+                        run_interactive_task(STATE, kill_adb_processes, "Перезапуск службы ADB")
+                    else:
+                        time.sleep(0.2)
         elif connected and needs_unlock:
             is_213 = (lt.get("parrot_status_desc") == "hardcoded")
             if choice in ["", "1"]:
@@ -602,9 +614,9 @@ def main():
                 time.sleep(0.2)
         elif connected:
             is_213 = (lt.get("parrot_status_desc") == "hardcoded")
-            if choice in ["", "1", "4"]:
+            if choice in ["", "1"]:
                 handle_browser_session("https://geelytune.github.io", "GeelyTune (компоненты и помощник ГУ)", is_geelytune=True)
-            elif choice in ["2", "5"]:
+            elif choice == "2":
                 if is_213:
                     run_parrot_trust_wizard()
                 else:
@@ -612,7 +624,7 @@ def main():
             elif choice == "3":
                 play_sound("step")
                 run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ", auto_continue=True)
-            elif choice == "6":
+            elif choice in ["4", "6"]:
                 play_sound("step")
                 run_interactive_task(STATE, kill_adb_processes, "Перезапуск службы ADB")
             else:
@@ -626,7 +638,7 @@ def main():
                 play_sound("step")
                 run_interactive_task(STATE, lambda: reclaim_adb_connection(retries=2, delay=0.7, force_usb_reset=True), "Поиск автомобиля и перезапуск ADB")
                 check_devices()
-            elif choice == "5":
+            elif choice in ["4", "5"]:
                 handle_ex5apps_proxy_session()
             else:
                 time.sleep(0.2)
