@@ -506,7 +506,7 @@ def main():
         print_banner()
         render_diagnostic_card(STATE)
         render_menu(STATE, classic_mode=classic_mode)
-        render_recent_logs(STATE, count=4)
+        render_recent_logs(STATE, count=6)
 
         lt = getattr(STATE, "last_test", None) or {}
         is_virgin = (lt.get("super_status") == "risk_virgin")

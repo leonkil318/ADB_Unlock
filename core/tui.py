@@ -742,9 +742,9 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
     finally:
         state._in_interactive_task = False
 
-    if auto_continue and state.status == "success":
-        print(f"\n{C_GRAY}Переход к следующему шагу...{C_RESET}")
-        time.sleep(1.5)
+    if state.status == "success":
+        print(f"\n{C_GRAY}Готово — переход далее...{C_RESET}")
+        time.sleep(1.2)
         return
 
     print()
