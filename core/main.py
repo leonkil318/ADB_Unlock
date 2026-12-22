@@ -117,26 +117,7 @@ def run_full_wizard():
     if STATE.status != "success":
         return
 
-    # Step 3: Reboot HU (Jumper stays in place!)
-    clear_screen()
-    print_banner()
-    print(f"\n{C_GREEN}{C_BOLD}[OK] VHAL ЗАФИКСИРОВАН (Set property получен)! Постоянный ADB открыт.{C_RESET}\n")
-    print(f"{C_YELLOW}{C_BOLD}⚠️  ВНИМАНИЕ ПО ПЕРЕМЫЧКЕ: ПЕРЕМЫЧКУ СЕЙЧАС НЕ ТРОГАЕМ И НЕ ИЗВЛЕКАЕМ!{C_RESET}")
-    print(f"{C_WHITE}Оставьте сервисную перемычку в разъёме на всё время настройки.{C_RESET}")
-    print(f"Извлекать перемычку будем {C_GREEN}ТОЛЬКО ПОСЛЕ УСТАНОВКИ GEELYTUNE И ЕГО КОМПОНЕНТОВ{C_RESET}.")
-    print("Для безопасного извлечения:")
-    print(" 1. Выключите питание автомобиля через меню ГУ («Выключить питание»).")
-    print(" 2. Подождите ровно 1 минуту до полного погасания экрана и обесточивания блоков.")
-    print(" 3. Аккуратно извлеките перемычку из разъёма и соберите панель.\n")
-    print("Так процесс пройдет надежно, спокойно и безопасно — не нужно лезть к контактам работающего авто.\n")
-    print(" 1. Перемычка: остаётся на месте в разъёме.")
-    print(" 2. Кабель USB: остаётся подключенным к ГУ и ноутбуку.\n")
-    print(f"{C_YELLOW}⚠️  ВНИМАНИЕ: Экран автомобиля сейчас погаснет и уйдет в перезагрузку (около 1.5 - 2 мин).{C_RESET}")
-    print(f"{C_YELLOW}Не пугайтесь и ничего не трогайте — это абсолютно нормальный штатный процесс!{C_RESET}\n")
-    
-    ans = safe_input(f"{C_CYAN}Готовы перезагрузить ГУ и продолжить? [Enter - Да, 0 - Отмена] > {C_RESET}", default="1").strip()
-    if ans == "0":
-        return
+    # Step 3: Reboot HU automatically (Jumper stays in place!)
     run_interactive_task(STATE, worker_reboot_and_verify, "Шаг 3: Перезагрузка ГУ и проверка постоянного ADB", auto_continue=True)
     if STATE.status != "success":
         if "timeout" in str(getattr(STATE, "error_raw", "") or "").lower():
@@ -184,10 +165,9 @@ def run_quick_unlock(auto_confirm=False, skip_post_prompt=False):
                 print(f"{C_YELLOW}[!] Внимание: автомобиль сейчас не отвечает по ADB.{C_RESET}")
                 print(f"Если ADB закрыт с завода, Пункт [2] не сработает — выберите в меню {C_BOLD}[1] Открыть ADB с нуля{C_RESET}.")
                 print("Если ADB уже был открыт, проверьте плотность подключения кабеля USB-A.\n")
-
-        ans = safe_input(f"{C_CYAN}Запустить снятие защиты и установку тумблера? [Enter - Да, 0 - Назад] > {C_RESET}", default="0").strip()
-        if ans == "0":
-            return
+                ans = safe_input(f"{C_CYAN}Попробовать запустить снятие защиты всё равно? [Enter - Да, 0 - Назад] > {C_RESET}", default="0").strip()
+                if ans == "0":
+                    return
 
     # Run quick unlock
     run_interactive_task(STATE, worker_unlock_and_install, "Снятие защиты установки (Универсально: для всех версий)", auto_continue=True)
@@ -303,11 +283,6 @@ def run_parrot_trust_wizard():
     else:
         print(f"\n{C_RED}[!] Файл не найден: {apk_input}{C_RESET}")
         time.sleep(2)
-        return
-
-    print(f"\n{C_WHITE}Выбран файл: {C_CYAN}{selected_apk}{C_RESET}")
-    ans = safe_input(f"{C_CYAN}Начать установку через Parrot Trust? [Enter - Да, 0 - Отмена] > {C_RESET}").strip()
-    if ans == "0":
         return
 
     run_interactive_task(
