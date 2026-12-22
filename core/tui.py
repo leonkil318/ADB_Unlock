@@ -558,7 +558,7 @@ def print_error_card(err):
 
     # Technical ADB details (if available and different from title and reason)
     raw = err.get("raw", "")
-    if raw and raw.strip() not in [title.strip(), reason.strip()]:
+    if raw and raw != "blocked_club93_risk" and raw.strip() not in [title.strip(), reason.strip()]:
         print_line(f"{C_GRAY}• Технический код ошибки (для справки):{C_RESET}")
         clean_raw = ANSI_REGEX.sub('', str(raw)).strip()
         for raw_line in clean_raw.splitlines()[:2]:
@@ -729,6 +729,9 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
         elif state.status == "error":
             play_sound("error")
             err = getattr(state, "last_error_details", None)
+            if err and err.get("raw") == "blocked_club93_risk":
+                time.sleep(0.8)
+                return
             if err:
                 print_error_card(err)
             else:

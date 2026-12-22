@@ -33,6 +33,7 @@ from tui import (
     clear_screen,
     get_terminal_width,
     print_banner,
+    print_error_card,
     render_diagnostic_card,
     render_menu,
     render_recent_logs,
@@ -506,7 +507,11 @@ def main():
         print_banner()
         render_diagnostic_card(STATE)
         render_menu(STATE, classic_mode=classic_mode)
-        render_recent_logs(STATE, count=6)
+        err_d = getattr(STATE, "last_error_details", None)
+        if err_d and err_d.get("raw") == "blocked_club93_risk":
+            print_error_card(err_d)
+        else:
+            render_recent_logs(STATE, count=6)
 
         lt = getattr(STATE, "last_test", None) or {}
         is_virgin = (lt.get("super_status") == "risk_virgin")
