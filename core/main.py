@@ -596,7 +596,32 @@ def main():
                 except Exception as e: STATE.log(f"Ошибка проверки устройств: {e}", "warning")
             else:
                 time.sleep(0.2)
+        elif connected and (lt.get("super_status") == "risk_virgin"):
+            is_213 = (lt.get("parrot_status_desc") == "hardcoded")
+            if is_213:
+                if choice in ["", "1", "3"]:
+                    play_sound("step")
+                    run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ")
+                elif choice in ["2", "6"]:
+                    play_sound("step")
+                    run_interactive_task(STATE, lambda: reclaim_adb_connection(retries=2, delay=0.7, force_usb_reset=True), "Перезапуск службы ADB")
+                else:
+                    time.sleep(0.2)
+            else:
+                if choice in ["", "1", "4"]:
+                    handle_browser_session("https://geelytune.github.io", "GeelyTune (без Нижней панели и GMB)", is_geelytune=True)
+                elif choice in ["2", "5"] and not lt.get("verifier_active"):
+                    handle_ex5apps_proxy_session()
+                elif choice == "3":
+                    play_sound("step")
+                    run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ")
+                elif choice == "6":
+                    play_sound("step")
+                    run_interactive_task(STATE, kill_adb_processes, "Перезапуск службы ADB")
+                else:
+                    time.sleep(0.2)
         elif connected and needs_unlock:
+            is_213 = (lt.get("parrot_status_desc") == "hardcoded")
             if choice in ["", "1"]:
                 play_sound("step"); run_quick_unlock(auto_confirm=True)
             elif choice == "2":
@@ -607,15 +632,19 @@ def main():
                 run_interactive_task(STATE, lambda: reclaim_adb_connection(retries=2, delay=0.7, force_usb_reset=True), "Перезапуск службы ADB")
             elif choice == "4":
                 handle_browser_session("https://geelytune.github.io", "GeelyTune (компоненты и помощник ГУ)", is_geelytune=True)
-            elif choice == "5":
+            elif choice == "5" and not is_213:
                 handle_ex5apps_proxy_session()
             else:
                 time.sleep(0.2)
         elif connected:
+            is_213 = (lt.get("parrot_status_desc") == "hardcoded")
             if choice in ["", "1", "4"]:
                 handle_browser_session("https://geelytune.github.io", "GeelyTune (компоненты и помощник ГУ)", is_geelytune=True)
             elif choice in ["2", "5"]:
-                handle_ex5apps_proxy_session()
+                if is_213:
+                    run_parrot_trust_wizard()
+                else:
+                    handle_ex5apps_proxy_session()
             elif choice == "3":
                 play_sound("step")
                 run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ")

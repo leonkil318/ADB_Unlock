@@ -416,9 +416,14 @@ def render_menu(state, classic_mode=False):
     t = state.last_test or {}
     connected = t.get("connected", state.device_state == "connected")
     needs_unlock = t.get("needs_unlock", True)
+    p_desc = t.get("parrot_status_desc", "")
+    is_213 = (p_desc == "hardcoded")
+    is_virgin = (t.get("super_status") == "risk_virgin")
 
     if classic_mode:
         title_str = "┌─ КЛАССИЧЕСКОЕ МЕНЮ (РУЧНОЙ РЕЖИМ) "
+    elif connected and is_virgin:
+        title_str = "┌─ УМНОЕ МЕНЮ (ADB ОТКРЫТ • СЛОТ B ПУСТ — REMOUNT ЗАБЛОКИРОВАН) "
     elif connected and needs_unlock:
         title_str = "┌─ УМНОЕ МЕНЮ (ADB НА СВЯЗИ — ТРЕБУЕТСЯ РАЗБЛОКИРОВКА) "
     elif connected:
@@ -435,32 +440,54 @@ def render_menu(state, classic_mode=False):
     sound_badge = f"{C_GREEN}[ВКЛ]{C_RESET}" if is_sound_enabled() else f"{C_GRAY}[ВЫКЛ]{C_RESET}"
 
     if classic_mode:
-        print_menu_item(f"{C_GREEN}{C_BOLD}[1] Открыть ADB с нуля (Перемычка + Сброс ГУ + Снятие защиты + Тумблер){C_RESET}")
-        if connected and needs_unlock:
+        if connected:
+            print_menu_item(f"{C_GRAY}[1] Открыть ADB с нуля (не нужно — ADB уже активен){C_RESET}")
+        else:
+            print_menu_item(f"{C_GREEN}{C_BOLD}[1] Открыть ADB с нуля (Перемычка + Сброс ГУ + Снятие защиты + Тумблер){C_RESET}")
+        if connected and needs_unlock and not is_virgin:
             print_menu_item(f"{C_YELLOW}{C_BOLD}[2] Снять защиту после обновления у ОД (+ Установка тумблера ADB-Toggle){C_RESET}")
         else:
             print_menu_item(f"{C_WHITE}[2]{C_RESET} Снять защиту после обновления у ОД (+ Установка тумблера ADB-Toggle)")
         print_menu_item(f"{C_WHITE}[3]{C_RESET} Проверить статус ГУ (Диагностика связи и состояния блокировок)")
         print_menu_item(f"{C_GREEN}{C_BOLD}[4] Открыть GeelyTune в браузере (компоненты и помощник ГУ){C_RESET}")
-        print_menu_item(f"{C_WHITE}[5]{C_RESET} Открыть магазин EX5 Apps (@wingus — очередь галочками и автоустановка)")
+        if not (connected and is_213):
+            print_menu_item(f"{C_WHITE}[5]{C_RESET} Открыть магазин EX5 Apps (@wingus — очередь галочками и автоустановка)")
         print_menu_item(f"{C_WHITE}[6]{C_RESET} Перезапустить службу ADB (Очистить зависшие процессы)")
         print_menu_item(f"{C_WHITE}[7]{C_RESET} Звуковые эффекты: {sound_badge}")
         print_menu_item(f"{C_YELLOW}[8]{C_RESET} Справка: Что делает программа? (Простыми словами)")
-        if t.get("parrot_status_desc") == "hardcoded":
-            print_menu_item(f"{C_YELLOW}{C_BOLD}[T] Установить APK через Parrot Trust (для ранней прошивки < 2.1.4.5){C_RESET}")
-        else:
-            print_menu_item(f"{C_GRAY}[T] Установить APK через Parrot Trust (только для ранних прошивок < 2.1.4.5){C_RESET}")
+        if is_213 or not connected:
+            clr_t = f"{C_YELLOW}{C_BOLD}" if is_213 else C_GRAY
+            print_menu_item(f"{clr_t}[T] Установить APK через Parrot Trust (для ранней прошивки < 2.1.4.5){C_RESET}")
         print_menu_item(f"{C_CYAN}[M] Вернуться в умное адаптивное меню{C_RESET}   {C_GRAY}[0] Выход{C_RESET}")
+    elif connected and is_virgin:
+        print_menu_item(f"{C_YELLOW}{C_BOLD}[!] Слот B пустой (0 ГБ): remount заблокирован во избежание «клуба 93%».{C_RESET}")
+        if is_213:
+            print_menu_item(f"    {C_WHITE}Постоянный ADB открыт. Сначала обновитесь с флешки (2.1.4.2) или у ОД (2.2.0)!{C_RESET}")
+            print_menu_item(f"{C_GREEN}{C_BOLD}[Enter / 1] Проверить статус ГУ (Диагностика){C_RESET}")
+            print_menu_item(f"{C_WHITE}[2]{C_RESET} Перезапустить службу ADB / переподключить USB")
+        else:
+            print_menu_item(f"    {C_WHITE}Ставьте только базовый GeelyTune / APK (БЕЗ Нижней панели и GMB до обновы!).{C_RESET}")
+            print_menu_item(f"{C_GREEN}{C_BOLD}[Enter / 1] Открыть GeelyTune в браузере (только сам ГТ, без панели/GMB){C_RESET}")
+            if not t.get("verifier_active"):
+                print_menu_item(f"{C_CYAN}[2] Открыть магазин EX5 Apps (установка обычных APK){C_RESET}")
+            print_menu_item(f"{C_WHITE}[3]{C_RESET} Проверить статус ГУ (Диагностика)")
+        print_menu_item(f"{C_CYAN}[M] Все пункты вручную{C_RESET}  |  [7] Звук: {sound_badge}  |  [8] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
     elif connected and needs_unlock:
         print_menu_item(f"{C_GREEN}{C_BOLD}[Enter / 1] Завершить настройку автоматически (Снять защиту + Поставить ADB-Toggle){C_RESET}")
         print_menu_item(f"{C_WHITE}[2]{C_RESET} Проверить статус ГУ (Диагностика связи и блокировок)")
         print_menu_item(f"{C_WHITE}[3]{C_RESET} Перезапустить службу ADB / переподключить USB")
         print_menu_item(f"{C_WHITE}[4]{C_RESET} Открыть GeelyTune в браузере {C_GRAY}(сначала сама снимет защиту){C_RESET}")
-        print_menu_item(f"{C_WHITE}[5]{C_RESET} Открыть магазин EX5 Apps {C_GRAY}(сначала сама снимет защиту){C_RESET}")
+        if is_213:
+            print_menu_item(f"{C_YELLOW}{C_BOLD}[T] Установить APK через Parrot Trust (для 2.1.3.x){C_RESET}")
+        else:
+            print_menu_item(f"{C_WHITE}[5]{C_RESET} Открыть магазин EX5 Apps {C_GRAY}(сначала сама снимет защиту){C_RESET}")
         print_menu_item(f"{C_CYAN}[M] Все пункты вручную{C_RESET}  |  [7] Звук: {sound_badge}  |  [8] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
     elif connected:
         print_menu_item(f"{C_GREEN}{C_BOLD}[Enter / 1] Открыть GeelyTune в браузере (компоненты и помощник ГУ){C_RESET}")
-        print_menu_item(f"{C_CYAN}{C_BOLD}[2] Открыть магазин EX5 Apps (очередь галочками и автоустановка){C_RESET}")
+        if is_213:
+            print_menu_item(f"{C_YELLOW}{C_BOLD}[2] Установить APK через Parrot Trust (для 2.1.3.x){C_RESET}")
+        else:
+            print_menu_item(f"{C_CYAN}{C_BOLD}[2] Открыть магазин EX5 Apps (очередь галочками и автоустановка){C_RESET}")
         print_menu_item(f"{C_WHITE}[3]{C_RESET} Проверить статус ГУ (Диагностика связи и блокировок)")
         print_menu_item(f"{C_WHITE}[6]{C_RESET} Перезапустить службу ADB")
         print_menu_item(f"{C_CYAN}[M] Все пункты вручную{C_RESET}  |  [7] Звук: {sound_badge}  |  [8] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
