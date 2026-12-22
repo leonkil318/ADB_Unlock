@@ -1119,7 +1119,14 @@ def test_adb_connection():
         STATE.log("ℹ️ Память super: проверка пропущена (нужен adb root для чтения lpdump).", "info")
 
     needs_unlock = parrot_locked or verifier_active or not toggle_installed
-    if needs_unlock:
+    if super_status == "risk_virgin":
+        recommendation = "update_first"
+        STATE.log("⚠️ ВЕРДИКТ: Постоянный ADB активен, но слот B пуст — remount заблокирован (защита от «клуба 93%»).", "warning")
+        if parrot_status_desc == "hardcoded":
+            STATE.log("💡 Сначала обновитесь с флешки (2.1.4.2) или у ОД (2.2.0), не выключая ADB (проверьте флешкой)!", "info")
+        else:
+            STATE.log("💡 Можно ставить базовый GeelyTune и обычные APK (без Нижней панели и GMB до обновления).", "info")
+    elif needs_unlock:
         recommendation = "quick_unlock"
         STATE.log("💡 ВЕРДИКТ: ADB активен! Перемычка НЕ требуется.", "success")
         STATE.log("💡 Достаточно запустить экспресс-снятие ограничений в 1 клик (подходит для 2.1.4.5, 2.2.0 и GMC).", "success")
@@ -1371,8 +1378,7 @@ def diagnose_super_status(info, parrot_status_desc=""):
     if (not has_scratch) and info.get("risk_empty_slot"):
         msg = (
             f"⚠️ Память super: второй слот пуст, scratch ещё не создан (свободно ~{free_gb:.2f} ГБ). "
-            f"На 2.2.0 к дилеру ехать МОЖНО, но НЕ запускайте Пункт 2 (remount) до обновления, "
-            f"иначе попадёте в «клуб 93%»."
+            f"На 2.2.0 к дилеру ехать МОЖНО — remount заблокирован до обновления, чтобы не попасть в «клуб 93%»."
         )
         return "risk_virgin", "РИСК (НЕ ДЕЛАТЬ REMOUNT)", "warning", msg
 
