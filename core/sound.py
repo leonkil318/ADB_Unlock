@@ -1,5 +1,5 @@
 """
-Geely ADB Unlock Master - Retro Audio Engine (Smooth In-Memory Synthesizer)
+Geely Unlock Master - Retro Audio Engine (Smooth In-Memory Synthesizer)
 Synthesizes soft UI chimes directly in memory.
 Uses standard library (math, wave, struct, winsound) with zero external pip libraries.
 Features:

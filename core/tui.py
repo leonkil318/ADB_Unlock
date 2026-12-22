@@ -1,5 +1,5 @@
 """
-Geely ADB Unlock Master - Zero-Dependency TUI / CLI Interface
+Geely Unlock Master - Zero-Dependency TUI / CLI Interface
 Old-school hacker / patcher terminal style with pure ANSI escape codes.
 Features dynamic terminal width detection and responsive word-wrapping.
 Works out of the box on Windows (cmd/PowerShell/Windows Terminal), macOS, and Linux.
@@ -252,7 +252,7 @@ def print_banner(W=None):
     top = f"{C_CYAN}╔" + ("═" * inner) + f"╗{C_RESET}"
     bot = f"{C_CYAN}╚" + ("═" * inner) + f"╝{C_RESET}"
 
-    t1 = "GEELY ADB UNLOCK MASTER"
+    t1 = "GEELY UNLOCK MASTER  v4.0"
     t2 = "Flyme Auto / Ecarx Service Terminal • EX5 EM-i / X80 / Universal"
 
     def center_line(text, color):

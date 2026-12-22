@@ -1,5 +1,5 @@
 """
-Geely ADB Unlock Master - Native CLI / TUI Application Entry Point
+Geely Unlock Master - Native CLI / TUI Application Entry Point
 Standalone executable launcher without browser or local web server requirements.
 """
 

@@ -1,5 +1,5 @@
 """
-Geely ADB Unlock Master - Core Engine
+Geely Unlock Master - Core Engine
 Handles all device discovery, ADB communication, VHAL interactions,
 and unlock workflows across Windows, macOS, and Linux without external dependencies.
 """
