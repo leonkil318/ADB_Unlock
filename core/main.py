@@ -533,12 +533,27 @@ def main():
         render_menu(STATE, classic_mode=classic_mode)
         render_recent_logs(STATE, count=4)
 
+        lt = getattr(STATE, "last_test", None) or {}
+        is_virgin = (lt.get("super_status") == "risk_virgin")
+        is_213 = (lt.get("parrot_status_desc") == "hardcoded")
+
         if classic_mode:
             prompt_str = f"\n{C_CYAN}{C_BOLD}Выберите пункт [0-8, T, M - Умное меню] > {C_RESET}"
+        elif connected and is_virgin:
+            if is_213:
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (Проверить статус) или выберите [2, M, 0] > {C_RESET}"
+            else:
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune без панели/GMB) или выберите [2, 3, M, 0] > {C_RESET}"
         elif connected and needs_unlock:
-            prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (доделать всё автоматически) или выберите [2-5, M, 0] > {C_RESET}"
+            if is_213:
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (доделать всё автоматически) или выберите [2-4, T, M, 0] > {C_RESET}"
+            else:
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (доделать всё автоматически) или выберите [2-5, M, 0] > {C_RESET}"
         elif connected:
-            prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune) или выберите [2 - Магазин, 3, M, 0] > {C_RESET}"
+            if is_213:
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune) или выберите [2 - Parrot Trust, 3, M, 0] > {C_RESET}"
+            else:
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune) или выберите [2 - Магазин, 3, M, 0] > {C_RESET}"
         else:
             prompt_str = f"\n{C_CYAN}{C_BOLD}Выберите вашу ситуацию [1 - Впервые, 2 - Уже открывал, 3, M, 0] > {C_RESET}"
 
