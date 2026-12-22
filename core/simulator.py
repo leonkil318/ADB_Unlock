@@ -438,8 +438,8 @@ def choose_launch_mode():
         lines = [
             f"{C_WHITE}Выберите режим работы перед началом:{C_RESET}",
             "",
-            f"{C_GREEN}{C_BOLD}[Enter / 1] Реальная работа с автомобилем{C_RESET} {C_GRAY}(подключение к ГУ по кабелю USB-A){C_RESET}",
-            f"{C_YELLOW}{C_BOLD}[2]         Тренажёр / Симуляция{C_RESET} {C_GRAY}(безопасное обучение на 7 сценариях без авто){C_RESET}",
+            f"{C_GREEN}{C_BOLD}[1] Реальная работа с автомобилем{C_RESET} {C_GRAY}(Enter по умолчанию • кабель USB-A){C_RESET}",
+            f"{C_YELLOW}{C_BOLD}[2] Тренажёр / Симуляция{C_RESET} {C_GRAY}(безопасное обучение на 7 сценариях без авто){C_RESET}",
             "",
             f"{C_GRAY}[0] Выход из программы{C_RESET}",
         ]
