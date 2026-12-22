@@ -53,6 +53,13 @@ from tui import (
     C_GRAY
 )
 
+import engine as engine_mod
+import tui as tui_mod
+from simulator import (
+    choose_launch_mode,
+    choose_simulator_profile,
+    activate_simulator,
+)
 from sound import toggle_sound, play_sound
 from store_proxy import start_store_proxy, QUEUE_MGR
 
@@ -314,6 +321,14 @@ def handle_browser_session(url, site_name, is_geelytune=False):
     """
     if not _ensure_unlocked_before_browser():
         return
+    if getattr(tui_mod, "SIMULATION_MODE", False):
+        clear_screen()
+        print_banner()
+        print(f"\n{C_YELLOW}{C_BOLD}[!] РЕЖИМ ТРЕНАЖЁРА: БРАУЗЕРНЫЙ WEBUSB НЕДОСТУПЕН{C_RESET}\n")
+        print(f"{C_WHITE}Открытие сайта {site_name} ({url}) требует подключения к реальному ГУ по кабелю USB-A.{C_RESET}")
+        print(f"{C_GRAY}В режиме симуляции вы можете отработать все этапы разблокировки, диагностики и защиты от «клуба 93%».{C_RESET}\n")
+        safe_input(f"{C_CYAN}Нажмите Enter для возврата в меню...{C_RESET}", default="")
+        return
     play_sound("step")
     stop_adb_server()
     STATE.log(f"Служба ADB остановлена. Подготовка к {site_name}: {url}", "success")
@@ -361,6 +376,14 @@ def handle_browser_session(url, site_name, is_geelytune=False):
 def handle_ex5apps_proxy_session():
     """Launches EX5 Apps with local batch queue overlay (no WebUSB drops) or classic direct mode."""
     if not _ensure_unlocked_before_browser():
+        return
+    if getattr(tui_mod, "SIMULATION_MODE", False):
+        clear_screen()
+        print_banner()
+        print(f"\n{C_YELLOW}{C_BOLD}[!] РЕЖИМ ТРЕНАЖЁРА: МАГАЗИН EX5 APPS НЕДОСТУПЕН{C_RESET}\n")
+        print(f"{C_WHITE}Установка программ из магазина EX5 Apps требует подключения к реальному автомобилю.{C_RESET}")
+        print(f"{C_GRAY}В симуляции можно безопасно потренироваться в открытии ADB, диагностике и снятии защит.{C_RESET}\n")
+        safe_input(f"{C_CYAN}Нажмите Enter для возврата в меню...{C_RESET}", default="")
         return
     play_sound("step")
     clear_screen()
@@ -468,6 +491,22 @@ def wait_for_cable_and_unlock():
 
 def main():
     init_terminal()
+
+    if not getattr(tui_mod, "SIMULATION_MODE", False):
+        while True:
+            mode = choose_launch_mode()
+            if mode == "exit":
+                render_exit_screen(seconds=2)
+                sys.exit(0)
+            if mode == "real":
+                break
+            if mode == "sim":
+                prof = choose_simulator_profile()
+                if prof is None:
+                    continue
+                activate_simulator(prof, engine_mod, sys.modules[__name__], tui_mod)
+                break
+
     clear_screen()
     W = get_terminal_width()
     print_banner(W)

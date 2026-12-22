@@ -240,6 +240,9 @@ def clear_screen():
         sys.stdout.flush()
 
 
+SIMULATION_MODE = False
+
+
 def print_banner(W=None):
     """Renders the cyan hacker-style header banner adaptively to window width."""
     if W is None:
@@ -261,6 +264,8 @@ def print_banner(W=None):
     print(top)
     print(center_line(t1, C_WHITE))
     print(center_line(t2, C_GRAY))
+    if SIMULATION_MODE:
+        print(center_line("[ РЕЖИМ ТРЕНАЖЁРА — СИМУЛЯЦИЯ БЕЗ РЕАЛЬНОГО АВТО ]", f"{C_YELLOW}{C_BOLD}"))
     print(bot)
 
 
