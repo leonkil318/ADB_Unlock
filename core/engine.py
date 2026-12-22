@@ -1068,10 +1068,12 @@ def test_adb_connection():
         fw_family = "Ветка ~2.2.0 / GMC (Parrot отсутствует)"
         STATE.log("🔓 Защита Parrot: ОТСУТСТВУЕТ (ветка ~2.2.0 / GMC под маской T1.0.0; ориентир: пункт «Лимит скорости» в меню ГУ).", "success")
 
+    inc_ver = fw_inc.strip()
+    inc_tag = f" [{inc_ver}]" if inc_ver else ""
     if android_ver:
-        os_info = f"Android {android_ver} • {fw_family}"
+        os_info = f"Android {android_ver}{inc_tag} • {fw_family}"
     else:
-        os_info = fw_family
+        os_info = f"{inc_ver} • {fw_family}" if inc_ver else fw_family
 
     # 5. Check AutoInstallVerifier package
     _, pm_out, _ = run_adb(["shell", "pm", "list", "packages", "-e"], timeout=8)
