@@ -2,8 +2,6 @@ name: Build Single File Releases
 
 on:
   push:
-    branches:
-      - main
     tags:
       - 'v*'
       - 'B*'
