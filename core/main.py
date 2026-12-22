@@ -537,35 +537,28 @@ def main():
         is_virgin = (lt.get("super_status") == "risk_virgin")
         is_213 = (lt.get("parrot_status_desc") == "hardcoded")
 
-        if classic_mode:
-            prompt_str = f"\n{C_CYAN}{C_BOLD}Выберите пункт [0-8, T, M - Умное меню] > {C_RESET}"
-        elif connected and is_virgin:
+        if connected and is_virgin:
             if is_213:
-                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (Проверить статус) или выберите [2, M, 0] > {C_RESET}"
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (Проверить статус) или выберите [2, 7, 8, 0] > {C_RESET}"
             else:
-                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune без панели/GMB) или выберите [2, 3, M, 0] > {C_RESET}"
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune без панели/GMB) или выберите [2, 3, 7, 8, 0] > {C_RESET}"
         elif connected and needs_unlock:
             if is_213:
-                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (доделать всё автоматически) или выберите [2-4, T, M, 0] > {C_RESET}"
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (доделать всё автоматически) или выберите [2-4, T, 7, 8, 0] > {C_RESET}"
             else:
-                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (доделать всё автоматически) или выберите [2-5, M, 0] > {C_RESET}"
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (доделать всё автоматически) или выберите [2-5, 7, 8, 0] > {C_RESET}"
         elif connected:
             if is_213:
-                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune) или выберите [2 - Parrot Trust, 3, M, 0] > {C_RESET}"
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune) или выберите [2 - Parrot Trust, 3, 6-8, 0] > {C_RESET}"
             else:
-                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune) или выберите [2 - Магазин, 3, M, 0] > {C_RESET}"
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune) или выберите [2 - Магазин, 3, 6-8, 0] > {C_RESET}"
         else:
-            prompt_str = f"\n{C_CYAN}{C_BOLD}Выберите вашу ситуацию [1 - Впервые, 2 - Уже открывал, 3, M, 0] > {C_RESET}"
+            prompt_str = f"\n{C_CYAN}{C_BOLD}Выберите вашу ситуацию [1 - Впервые, 2 - Уже открывал, 3, 5, 7, 8, 0] > {C_RESET}"
 
         choice = safe_input(prompt_str, default="").strip()
         clow = choice.lower()
 
-        if clow in ["m", "ь"]:
-            play_sound("step")
-            classic_mode = not classic_mode
-            continue
-
-        if clow in ["t", "е", "trust"]:
+        if clow in ["t", "е", "trust"] and connected and is_213 and not is_virgin:
             play_sound("step")
             run_parrot_trust_wizard()
             continue
@@ -587,31 +580,7 @@ def main():
                 break
             continue
 
-        if classic_mode:
-            if choice == "1":
-                play_sound("step"); run_full_wizard()
-            elif choice == "2":
-                play_sound("step"); run_quick_unlock()
-            elif choice == "3":
-                play_sound("step")
-                run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ")
-                lt = getattr(STATE, "last_test", None) or {}
-                if STATE.status == "success" and STATE.device_state == "connected" and lt.get("needs_unlock"):
-                    print(f"\n{C_YELLOW}{C_BOLD}[!] Диагностика обнаружила активную защиту — запускаем снятие ограничений автоматически...{C_RESET}")
-                    time.sleep(1.2)
-                    run_quick_unlock(auto_confirm=True)
-            elif choice == "4":
-                handle_browser_session("https://geelytune.github.io", "GeelyTune (компоненты и помощник ГУ)", is_geelytune=True)
-            elif choice == "5":
-                handle_ex5apps_proxy_session()
-            elif choice == "6":
-                play_sound("step")
-                run_interactive_task(STATE, kill_adb_processes, "Перезапуск службы ADB")
-                try: check_devices()
-                except Exception as e: STATE.log(f"Ошибка проверки устройств: {e}", "warning")
-            else:
-                time.sleep(0.2)
-        elif connected and (lt.get("super_status") == "risk_virgin"):
+        if connected and (lt.get("super_status") == "risk_virgin"):
             is_213 = (lt.get("parrot_status_desc") == "hardcoded")
             if is_213:
                 if choice in ["", "1", "3"]:
