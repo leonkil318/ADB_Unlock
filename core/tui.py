@@ -746,7 +746,11 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
             play_sound("error")
             err = getattr(state, "last_error_details", None)
             if err and err.get("raw") == "blocked_club93_risk":
-                time.sleep(0.8)
+                for sec in range(5, 0, -1):
+                    sys.stdout.write(f"\r{C_GRAY}Переход в меню через {sec} сек... {C_RESET}")
+                    sys.stdout.flush()
+                    time.sleep(1.0)
+                print()
                 return
             if err:
                 print_error_card(err)
@@ -762,8 +766,11 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
         state._in_interactive_task = False
 
     if state.status == "success":
-        print(f"\n{C_GRAY}Готово — переход далее...{C_RESET}")
-        time.sleep(1.2)
+        for sec in range(5, 0, -1):
+            sys.stdout.write(f"\r{C_GRAY}Готово — переход далее через {sec} сек... {C_RESET}")
+            sys.stdout.flush()
+            time.sleep(1.0)
+        print()
         return
 
     print()
