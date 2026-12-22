@@ -746,6 +746,7 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
             print(f"\n{C_GREEN}{C_BOLD}[OK] ОПЕРАЦИЯ УСПЕШНО ЗАВЕРШЕНА!{C_RESET}")
         elif state.status == "cancelled":
             play_sound("step")
+            state.log("Операция отменена пользователем (память ГУ не тронута).", "warning")
             print(f"\n{C_YELLOW}{C_BOLD}[!] ОПЕРАЦИЯ ОТМЕНЕНА ПОЛЬЗОВАТЕЛЕМ (ПАМЯТЬ ГУ НЕ ТРОНУТА).{C_RESET}")
         elif state.status == "error":
             play_sound("error")
@@ -765,8 +766,10 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
 
     except KeyboardInterrupt:
         state.stop_worker = True
+        state.status = "cancelled"
+        state.log("Операция прервана пользователем (Ctrl+C).", "warning")
         play_sound("step")
-        print(f"\n\n{C_YELLOW}[!] Операция прервана пользователем.{C_RESET}")
+        print(f"\n\n{C_YELLOW}[!] Операция прервана пользователем — возврат в меню...{C_RESET}")
     finally:
         state._in_interactive_task = False
 
@@ -776,6 +779,10 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
             sys.stdout.flush()
             time.sleep(1.0)
         print()
+        return
+
+    if state.status == "cancelled":
+        time.sleep(0.5)
         return
 
     print()

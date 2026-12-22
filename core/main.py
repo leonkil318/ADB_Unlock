@@ -485,8 +485,9 @@ def wait_for_cable_and_unlock():
         print(f"\n\n{C_YELLOW}[!] За 60 сек устройство не появилось. Если ADB на машине ещё не открывался — выберите Пункт [1].{C_RESET}")
         time.sleep(2.5)
     except KeyboardInterrupt:
+        STATE.log("Поиск USB прерван пользователем (Ctrl+C).", "warning")
         print(f"\n{C_GRAY}Поиск отменён, возвращаемся в меню.{C_RESET}")
-        time.sleep(0.6)
+        time.sleep(0.3)
 
 
 def main():
