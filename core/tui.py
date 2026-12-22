@@ -405,13 +405,13 @@ def render_diagnostic_card(state):
             print_single(f"Данные /data:  {t['data_badge']}")
 
     # 4-stage transparent Roadmap
-    prot_ok = connected and has_test and (not t.get("parrot_locked")) and (not t.get("verifier_active"))
+    prot_ok = connected and has_test and ((not t.get("parrot_locked")) or t.get("parrot_status_desc") == "hardcoded") and (not t.get("verifier_active"))
     tog_ok = connected and has_test and bool(t.get("toggle_installed"))
     all_ok = connected and has_test and (not t.get("needs_unlock", True))
-    s1 = f"{C_GREEN}[✓] USB/ADB{C_RESET}" if connected else f"{C_YELLOW}[●] USB/ADB{C_RESET}"
-    s2 = f"{C_GREEN}[✓] Снятие защиты{C_RESET}" if prot_ok else (f"{C_YELLOW}[●] Снятие защиты{C_RESET}" if connected else f"{C_GRAY}[ ] Снятие защиты{C_RESET}")
-    s3 = f"{C_GREEN}[✓] ADB-Toggle{C_RESET}" if tog_ok else (f"{C_YELLOW}[●] ADB-Toggle{C_RESET}" if prot_ok else f"{C_GRAY}[ ] ADB-Toggle{C_RESET}")
-    s4 = f"{C_GREEN}[✓] Готово{C_RESET}" if all_ok else f"{C_GRAY}[ ] Готово{C_RESET}"
+    s1 = f"{C_GREEN}[+] USB/ADB{C_RESET}" if connected else f"{C_YELLOW}[●] USB/ADB{C_RESET}"
+    s2 = f"{C_GREEN}[+] Снятие защиты{C_RESET}" if prot_ok else (f"{C_YELLOW}[●] Снятие защиты{C_RESET}" if connected else f"{C_GRAY}[ ] Снятие защиты{C_RESET}")
+    s3 = f"{C_GREEN}[+] ADB-Toggle{C_RESET}" if tog_ok else (f"{C_YELLOW}[●] ADB-Toggle{C_RESET}" if prot_ok else f"{C_GRAY}[ ] ADB-Toggle{C_RESET}")
+    s4 = f"{C_GREEN}[+] Готово{C_RESET}" if all_ok else f"{C_GRAY}[ ] Готово{C_RESET}"
     roadmap_line = f"Этап: {s1} -> {s2} -> {s3} -> {s4}"
     print(f"{C_CYAN}├{'─' * (W - 2)}┤{C_RESET}")
     p_rm = pad_box_line(roadmap_line, inner)

@@ -1218,16 +1218,16 @@ def test_adb_connection():
     if has_old_overlays:
         done_items.append("old-* от старой прошивки")
 
-    STATE.log(f"🔎 На ГУ уже есть: {', '.join(done_items)}", "info")
+    STATE.log(f"На ГУ уже есть: {', '.join(done_items)}", "info")
     part_parts = []
     if maps_info:
         part_parts.append(f"/maps: {maps_info['used']}/{maps_info['size']} (свободно {maps_info['avail']})")
     if data_info:
         part_parts.append(f"/data: свободно {data_info['avail']} из {data_info['size']}")
     if part_parts:
-        STATE.log(f"💾 Разделы: {' • '.join(part_parts)}", "info")
+        STATE.log(f"Разделы: {' • '.join(part_parts)}", "info")
 
-    needs_unlock = parrot_locked or verifier_active or not toggle_installed
+    needs_unlock = (parrot_locked and parrot_status_desc != "hardcoded") or verifier_active or not toggle_installed
     if super_status == "risk_virgin":
         recommendation = "update_first"
         STATE.log("⚠️ ВЕРДИКТ: Постоянный ADB активен, но слот B пуст — remount заблокирован (защита от «клуба 93%»).", "warning")
@@ -1479,14 +1479,14 @@ def diagnose_super_status(info, parrot_status_desc=""):
 
     if is_220:
         if has_scratch:
-            msg = f"✅ Память super: уже на 2.2.0 / GMC (scratch ~{scratch_gb:.2f} ГБ, свободно ~{free_gb:.2f} ГБ)."
+            msg = f"Память super: уже на 2.2.0 / GMC (scratch ~{scratch_gb:.2f} ГБ, свободно ~{free_gb:.2f} ГБ)."
         else:
-            msg = f"✅ Память super: уже на 2.2.0 / GMC (свободно ~{free_gb:.2f} ГБ)."
+            msg = f"Память super: уже на 2.2.0 / GMC (свободно ~{free_gb:.2f} ГБ)."
         return "ok_220", "OK (2.2.0)", "success", msg
 
     if has_scratch and empty_inactive and info.get("free_bytes", 0) < 9_800_000_000:
         msg = (
-            f"⛔ КЛУБ 93%: в super уже создан большой scratch (~{scratch_gb:.2f} ГБ), "
+            f"КЛУБ 93%: в super уже создан большой scratch (~{scratch_gb:.2f} ГБ), "
             f"свободно ~{free_gb:.2f} ГБ при пустом втором слоте. Обновление у дилера до 2.2.0 "
             f"(нужно ~9.6 ГБ) сейчас упадёт на 93% — ехать к ОД до решения вопроса бесполезно."
         )
@@ -1494,15 +1494,15 @@ def diagnose_super_status(info, parrot_status_desc=""):
 
     if (not has_scratch) and info.get("risk_empty_slot"):
         msg = (
-            f"⚠️ Память super: второй слот пуст, scratch ещё не создан (свободно ~{free_gb:.2f} ГБ). "
+            f"Память super: второй слот пуст, scratch ещё не создан (свободно ~{free_gb:.2f} ГБ). "
             f"На 2.2.0 к дилеру ехать МОЖНО — remount заблокирован до обновления, чтобы не попасть в «клуб 93%»."
         )
         return "risk_virgin", "РИСК (НЕ ДЕЛАТЬ REMOUNT)", "warning", msg
 
     if has_scratch:
-        msg = f"✅ Память super: для обновлений безопасно (scratch ~{scratch_gb:.2f} ГБ, свободно ~{free_gb:.2f} ГБ)."
+        msg = f"Память super: для обновлений безопасно (scratch ~{scratch_gb:.2f} ГБ, свободно ~{free_gb:.2f} ГБ)."
     else:
-        msg = f"✅ Память super: оба слота заполнены (свободно ~{free_gb:.2f} ГБ, remount безопасен)."
+        msg = f"Память super: оба слота заполнены (свободно ~{free_gb:.2f} ГБ, remount безопасен)."
     return "ok_ota", "OK (ДЛЯ ОД ГОТОВО)", "success", msg
 
 
