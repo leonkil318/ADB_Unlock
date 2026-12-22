@@ -377,6 +377,14 @@ def render_diagnostic_card(state):
         if connected and has_test and t.get("super_badge"):
             p_sup = pad_box_line(f"Память super:  {super_badge}", inner)
             print(f"{C_CYAN}│{C_RESET} {p_sup} {C_CYAN}│{C_RESET}")
+        if connected and has_test and (t.get("maps_badge") or t.get("data_badge")):
+            m_b = t.get("maps_badge") or f"{C_GRAY}нет данных{C_RESET}"
+            d_b = t.get("data_badge") or f"{C_GRAY}нет данных{C_RESET}"
+            l5_c1 = fit_col(f"Карты /maps:   {m_b}", col1_w - 1)
+            l5_c2 = fit_col(f"Данные /data: {d_b}", col2_w - 1)
+            pad1 = " " * max(0, col1_w - visible_len(l5_c1))
+            pad2 = " " * max(0, col2_w - visible_len(l5_c2))
+            print(f"{C_CYAN}│{C_RESET} {l5_c1}{pad1}{l5_c2}{pad2} {C_CYAN}│{C_RESET}")
     else:
         # Stacked layout for compact terminal
         def print_single(text):
@@ -391,6 +399,10 @@ def render_diagnostic_card(state):
         print_single(f"Верификатор:   {verifier_badge}")
         if connected and has_test and t.get("super_badge"):
             print_single(f"Память super:  {super_badge}")
+        if connected and has_test and t.get("maps_badge"):
+            print_single(f"Карты /maps:   {t['maps_badge']}")
+        if connected and has_test and t.get("data_badge"):
+            print_single(f"Данные /data:  {t['data_badge']}")
 
     # 4-stage transparent Roadmap
     prot_ok = connected and has_test and (not t.get("parrot_locked")) and (not t.get("verifier_active"))

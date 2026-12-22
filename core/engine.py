@@ -1090,6 +1090,8 @@ def test_adb_connection():
     if not toggle_out.strip():
         _, toggle_out, _ = run_adb(["shell", "pm", "list", "packages"], timeout=5)
     toggle_installed = any(pkg in toggle_out for pkg in ["com.yahooeu2k.ex5.adbtoggle", "com.geely.adbtoggle", "adbtoggle", "geelyadbtoggle"])
+    gt_installed = "dev.mertsalov.geelytune" in toggle_out
+    gmb_pkg_installed = "dev.mertsalov.geelymediabridge" in toggle_out
     if toggle_installed:
         STATE.log("📱 Приложение переключателя ADB-Toggle: уже установлено на ГУ", "info")
     else:
@@ -1117,6 +1119,113 @@ def test_adb_connection():
             STATE.log("ℹ️ Память super: не удалось прочитать разметку (lpdump).", "info")
     else:
         STATE.log("ℹ️ Память super: проверка пропущена (нужен adb root для чтения lpdump).", "info")
+
+    # 8. Deep check: /maps, /data, /mnt/scratch via df -h & overlay components
+    def _parse_df_partitions(df_text):
+        parts = {}
+        if not df_text:
+            return parts
+        tokens_buf = []
+        for raw_line in df_text.splitlines():
+            line = raw_line.strip()
+            if not line or line.lower().startswith("filesystem"):
+                continue
+            cols = line.split()
+            if len(cols) == 1:
+                tokens_buf = cols
+                continue
+            if tokens_buf and len(cols) >= 5:
+                cols = tokens_buf + cols
+                tokens_buf = []
+            else:
+                tokens_buf = []
+            if len(cols) >= 6:
+                mnt = cols[-1]
+                if mnt in ("/maps", "/data", "/mnt/scratch"):
+                    parts[mnt] = {
+                        "size": cols[1],
+                        "used": cols[2],
+                        "avail": cols[3],
+                        "use_pct": cols[4],
+                    }
+        return parts
+
+    def _size_to_gb(sz):
+        try:
+            s = sz.strip().upper()
+            if s.endswith("G"):
+                return float(s[:-1])
+            if s.endswith("M"):
+                return float(s[:-1]) / 1024.0
+            if s.endswith("K"):
+                return float(s[:-1]) / (1024.0 * 1024.0)
+        except Exception:
+            pass
+        return -1.0
+
+    _, df_out, _ = run_adb(["shell", "df", "-h"], timeout=5)
+    df_parts = _parse_df_partitions(df_out)
+    maps_info = df_parts.get("/maps")
+    data_info = df_parts.get("/data")
+    scratch_df = df_parts.get("/mnt/scratch")
+
+    overlay_panel = False
+    overlay_gmb = False
+    has_old_overlays = False
+    if root_ok:
+        _, scr_out, _ = run_adb(
+            ["shell", "ls /mnt/scratch/overlay/system/upper/priv-app /mnt/scratch/overlay/system/upper/etc 2>/dev/null; ls -d /mnt/scratch/old-* 2>/dev/null"],
+            timeout=5,
+        )
+        scr_text = scr_out or ""
+        overlay_panel = "AutoSystemUIPlugin" in scr_text
+        overlay_gmb = "GeelyMediaBridge" in scr_text
+        has_old_overlays = "old-" in scr_text
+
+    maps_badge = ""
+    if maps_info:
+        m_avail_gb = _size_to_gb(maps_info["avail"])
+        m_col = "\033[92m" if m_avail_gb >= 5.0 else "\033[93m"
+        maps_badge = f"\033[97m{maps_info['used']}/{maps_info['size']}\033[0m (свободно {m_col}{maps_info['avail']}\033[0m)"
+
+    data_badge = ""
+    if data_info:
+        d_avail_gb = _size_to_gb(data_info["avail"])
+        d_col = "\033[92m" if d_avail_gb >= 3.0 else "\033[93m"
+        data_badge = f"\033[97m{data_info['used']}/{data_info['size']}\033[0m (свободно {d_col}{data_info['avail']}\033[0m)"
+
+    done_items = ["ADB открыт (root)" if root_ok else "ADB открыт (без root)"]
+    if not parrot_locked:
+        done_items.append("Parrot отключён")
+    elif parrot_status_desc == "hardcoded":
+        done_items.append("Parrot вшит (2.1.3)")
+    if not verifier_active:
+        done_items.append("Верификатор снят")
+    if toggle_installed:
+        done_items.append("ADB-Toggle")
+    if super_info.get("has_scratch") or scratch_df:
+        if super_status == "club93":
+            done_items.append("scratch ~6G (клуб 93%)")
+        else:
+            scr_sz = scratch_df["size"] if scratch_df else f"~{super_info.get('scratch_bytes', 0) / (1024**3):.1f}G"
+            done_items.append(f"scratch {scr_sz}")
+    if gt_installed:
+        done_items.append("GeelyTune")
+    if overlay_panel:
+        done_items.append("Нижняя панель")
+    if overlay_gmb or gmb_pkg_installed:
+        done_items.append("GMB")
+    if has_old_overlays:
+        done_items.append("old-* от старой прошивки")
+
+    STATE.log(f"🔎 На ГУ уже есть: {', '.join(done_items)}", "info")
+    part_parts = []
+    if maps_info:
+        part_parts.append(f"/maps: {maps_info['used']}/{maps_info['size']} (свободно {maps_info['avail']})")
+    if data_info:
+        part_parts.append(f"/data: свободно {data_info['avail']} из {data_info['size']}")
+    if part_parts:
+        STATE.log(f"💾 Разделы: {' • '.join(part_parts)}", "info")
 
     needs_unlock = parrot_locked or verifier_active or not toggle_installed
     if super_status == "risk_virgin":
@@ -1146,9 +1255,17 @@ def test_adb_connection():
         "parrot_status_desc": parrot_status_desc,
         "verifier_active": verifier_active,
         "toggle_installed": toggle_installed,
+        "gt_installed": gt_installed,
+        "overlay_panel": overlay_panel,
+        "overlay_gmb": overlay_gmb or gmb_pkg_installed,
+        "done_items": done_items,
         "super_status": super_status,
         "super_badge": super_badge,
         "super_info": super_info,
+        "maps_info": maps_info,
+        "data_info": data_info,
+        "maps_badge": maps_badge,
+        "data_badge": data_badge,
         "needs_unlock": needs_unlock,
         "recommendation": recommendation,
         "message": "ADB активен! Перемычка не требуется." if needs_unlock else "ГУ полностью разблокировано!"
