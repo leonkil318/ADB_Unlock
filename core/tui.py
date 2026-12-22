@@ -1095,7 +1095,7 @@ def render_exit_screen(seconds=5):
 
     banner_lines = [
         "",
-        "★ ★ ★   ПРИЯТНЫХ ПОЕЗДОК И УДАЧИ НА ДОРОГАХ!   ★ ★ ★",
+        "* * *   ПРИЯТНЫХ ПОЕЗДОК И УДАЧИ НА ДОРОГАХ!   * * *",
         "",
         "Берегите себя и свой Geely! Пусть каждая поездка приносит радость.",
         "Спасибо за доверие и взаимное уважение в сообществе!",
@@ -1120,7 +1120,10 @@ def render_exit_screen(seconds=5):
     print(f"{margin}{C_GREEN}╚" + ("═" * inner) + f"╝{C_RESET}")
 
     sys.stdout.flush()
-    time.sleep(seconds)
+    try:
+        time.sleep(seconds)
+    except KeyboardInterrupt:
+        pass
 
 
 def render_browser_session_screen(url, site_name, is_geelytune=False):
