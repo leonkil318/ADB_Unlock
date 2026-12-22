@@ -1092,8 +1092,8 @@ def render_author_disclaimer(W=None):
     scroll_to_top()
 
 
-def render_exit_screen(seconds=5):
-    """Displays a large, centered farewell message on exit and holds for specified seconds."""
+def render_exit_screen(seconds=2):
+    """Displays a large, centered farewell message on exit and holds for specified seconds (or any keypress)."""
     clear_screen()
     W = get_terminal_width()
     inner = max(40, min(W - 4, 90))
@@ -1105,7 +1105,7 @@ def render_exit_screen(seconds=5):
         "Берегите себя и свой Geely! Пусть каждая поездка приносит радость.",
         "Спасибо за доверие и взаимное уважение в сообществе!",
         "",
-        f"До новых встреч на трассе! Окно закроется через {seconds} сек...",
+        f"До новых встреч на трассе! Закрытие через {seconds} сек (любая клавиша — сразу)...",
         ""
     ]
 
@@ -1126,7 +1126,18 @@ def render_exit_screen(seconds=5):
 
     sys.stdout.flush()
     try:
-        time.sleep(seconds)
+        deadline = time.time() + seconds
+        if os.name == "nt":
+            import msvcrt
+            while msvcrt.kbhit():
+                msvcrt.getch()
+            while time.time() < deadline:
+                if msvcrt.kbhit():
+                    msvcrt.getch()
+                    break
+                time.sleep(0.05)
+        else:
+            time.sleep(seconds)
     except KeyboardInterrupt:
         pass
 

@@ -593,13 +593,10 @@ def main():
             render_help_screen()
             continue
         elif clow in ["0", "q", "exit", "quit"]:
-            conf = safe_input(f"\n{C_YELLOW}Подтвердите выход из программы [0 - Выйти, Enter / 1 - Остаться в меню] > {C_RESET}", default="1").strip()
-            if conf in ["0", "y", "yes", "д", "да"]:
-                play_sound("step")
-                stop_adb_server()
-                render_exit_screen(seconds=3)
-                break
-            continue
+            play_sound("step")
+            stop_adb_server()
+            render_exit_screen(seconds=2)
+            break
 
         if connected and (lt.get("super_status") == "risk_virgin"):
             is_213 = (lt.get("parrot_status_desc") == "hardcoded")
