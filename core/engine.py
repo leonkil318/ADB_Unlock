@@ -1409,6 +1409,9 @@ def safe_remount(timeout=15):
         gb = 1024 ** 3
         free_gb = info["free_bytes"] / gb
         est_gb = info["est_scratch_bytes"] / gb
+        STATE.log(f"⛔ СТОП! REMOUNT ЗАБЛОКИРОВАН: слот B пуст (свободно {free_gb:.1f} ГБ, scratch откусит ~{est_gb:.1f} ГБ -> клуб 93%).", "error")
+        STATE.log("✅ Постоянный ADB открыт! На 2.1.4.5+ базовый GeelyTune (без Нижней панели и GMB) работает БЕЗ remount.", "success")
+        STATE.log("💡 Дальше: обновитесь с флешки до 2.1.4.2 ИЛИ у ОД до 2.2.0 (не выключая ADB в ГТ, проверьте флешкой), потом Пункт [2].", "warning")
         STATE.set_error(
             "СТОП! REMOUNT ЗАБЛОКИРОВАН (ЗАЩИТА ОТ «КЛУБА 93%»)",
             (
