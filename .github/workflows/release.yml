@@ -30,11 +30,6 @@ jobs:
             binary-name: GeelyUnlock-Win7.exe
             py-ver: '3.8'
             py-arch: 'x86'
-          - os: macos-latest
-            os-name: macOS
-            binary-name: GeelyUnlock-macOS
-            py-ver: '3.11'
-            py-arch: 'x64'
           - os: ubuntu-latest
             os-name: Linux
             binary-name: GeelyUnlock-Linux
@@ -148,12 +143,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*
-          tag_name: ${{ github.ref_name == 'main' && 'v3.3' || github.ref_name }}
-          name: Geely ADB Unlock Master (v3.3)
+          tag_name: ${{ github.ref_name == 'main' && 'v4.0' || github.ref_name }}
+          name: Geely Unlock Master (${{ github.ref_name }})
           draft: false
           prerelease: false
           body: |
-            ### Geely ADB Unlock Master (v3.3)
+            ### Geely Unlock Master (${{ github.ref_name }})
 
             > ⚠️ **Важно перед запуском:**
             > * **Первичное открытие ADB работает ТОЛЬКО по перемычке** (на прошивках до `2.2.0`; на `2.2.0` с завода перемычка закрыта).
@@ -162,13 +157,49 @@ jobs:
             #### 📦 Скачать готовый одиночный файл под вашу систему:
             * **Windows 10/11:** `GeelyUnlock.exe`
             * **Windows 7 (32/64-bit):** `GeelyUnlock-Win7.exe`
-            * **macOS:** `GeelyUnlock-macOS`
             * **Linux:** `GeelyUnlock-Linux`
+            * **macOS:** `GeelyUnlock-macOS` *(догружается отдельно по мере очереди раннеров GitHub)*
 
             ---
 
-            #### 🔧 Что нового в `v3.3`:
-            * **Жёсткая блокировка `safe_remount()` при пустом слоте `B`:** программа сама проверяет `lpdump` и **блокирует `adb remount`** (без обхода), если второй слот пустой и `scratch` ещё не создан, чтобы никто случайно не попал в «клуб 93%» (при этом постоянный ADB остаётся открытым).
-            * **Диагностика «клуба 93%» и памяти `super`/`scratch` + номер сборки** в карточке статуса (`ОС ГУ: Android 11 [номер сборки]`).
-            * **Улучшенный `Parrot Trust` (`[T]`):** поиск APK рядом с `.exe` / в `apk/`, автопропуск лишнего ребута, если сертификат уже в системе, и поиск `ADB-Toggle` под `user 10`.
-            * **Авто-лечение отключённого `ADB gadget` в Windows (`pnputil`)** (подробности в [README](https://github.com/leonkil318/ADB_Unlock#readme)).
+            #### ✨ Что нового в `v4.0`:
+            * **Встроенный тренажёр (режим симуляции):** при запуске можно выбрать `[2] Тренажёр / Симуляция` и пройти все 7 сценариев прошивок (от `2.1.3.1` с «клубом 93%» до `2.2.0`) дома без подключения к авто.
+            * **Глубокая автодиагностика при подключении:** считывает точную сборку (`260922`, `262654`, `263924` и т.д.), разметку `super` (слоты `A/B`, `scratch`), место в `/maps` и `/data`, установленные компоненты (`GeelyTune`, Нижняя панель, `GMB`) и выдаёт вердикт.
+            * **Жёсткая защита `safe_remount()` от «клуба 93%»:** блокирует `adb remount` на машинах с пустым слотом `B` и без `scratch`.
+            * **Умное динамическое меню:** показывает только нужные шаги под вашу прошивку, 5-секундные автопереходы без лишних `Enter`, быстрый выход по `0` и автовозврат по `Ctrl+C`.
+            * **Пакетная очередь для магазина EX5 Apps** + **авто-лечение `ADB gadget` в Windows (`pnputil`)**.
+
+  build_macos:
+    name: Build macOS (non-blocking)
+    needs: release
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: 'x64'
+
+      - name: Install PyInstaller
+        run: pip install pyinstaller
+
+      - name: Build macOS single binary
+        run: |
+          chmod +x core/bin/adb-darwin core/unlock-hu.sh
+          pyinstaller --clean --onefile --name "GeelyUnlock-macOS" \
+            --distpath "dist_single" \
+            --add-data "core/bin/adb-darwin:bin" \
+            --add-data "core/unlock-hu.sh:." \
+            --add-data "core/Geely-ADB-Toggle-1.1.0.apk:." \
+            core/main.py
+          chmod +x dist_single/GeelyUnlock-macOS
+
+      - name: Attach macOS binary to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist_single/GeelyUnlock-macOS
+          tag_name: ${{ github.ref_name == 'main' && 'v4.0' || github.ref_name }}
