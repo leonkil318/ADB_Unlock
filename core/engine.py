@@ -1125,7 +1125,7 @@ def test_adb_connection():
         STATE.log("💡 Достаточно запустить экспресс-снятие ограничений в 1 клик (подходит для 2.1.4.5, 2.2.0 и GMC).", "success")
     else:
         recommendation = "ready"
-        STATE.log("🎉 ВЕРДИКТ: Все блокировки уже сняты! ГУ готово к установке любых приложений и твиков GeelyTune.", "success")
+        STATE.log("🎉 ВЕРДИКТ: Все блокировки уже сняты! ГУ готово к установке приложений и компонентов GeelyTune.", "success")
 
     res = {
         "ok": True,
@@ -1409,29 +1409,21 @@ def safe_remount(timeout=15):
         gb = 1024 ** 3
         free_gb = info["free_bytes"] / gb
         est_gb = info["est_scratch_bytes"] / gb
-        after_gb = info["after_remount_free_bytes"] / gb
-        est_str = f"{est_gb:.1f}"
-        lines = [
-            "На этом ГУ второй слот памяти пустой (0 ГБ — машина с завода не обновлялась).",
-            f"Сейчас в super свободно {free_gb:.1f} ГБ. Первый же adb remount автоматически",
-            f"заберёт половину (~{est_str} ГБ) под раздел scratch, и останется ~{after_gb:.1f} ГБ.",
-            "ПОСЛЕДСТВИЕ («КЛУБ 93%»): при поездке к дилеру на 2.2.0 (нужно ~9.6 ГБ)",
-            "обновление ГАРАНТИРОВАННО упадёт на 93% из-за нехватки места!",
-            "ЗАЧЕМ НУЖЕН REMOUNT: только для Нижней панели, Медиамоста (GMB) и Parrot на 2.1.3.",
-            "Обычные APK и базовый GeelyTune на 2.1.4.5+ работают БЕЗ remount и НЕ создают scratch.",
-            "КАК ПРАВИЛЬНО: если слот B пустой и планируете к ОД на 2.2.0 — НАЖМИТЕ ENTER (ОТМЕНА).",
-            "Постоянный ADB уже работает; Нижнюю панель и GMB доставите после флешки или 2.2.0.",
-        ]
-        confirmed = STATE.request_confirm(
-            "СТОП! ОПАСНОСТЬ ПОПАСТЬ В «КЛУБ 93%» (adb remount)",
-            lines,
-            auto_default=False,
-            expected_answer=est_str,
+        STATE.set_error(
+            "СТОП! REMOUNT ЗАБЛОКИРОВАН (ЗАЩИТА ОТ «КЛУБА 93%»)",
+            (
+                f"На этом ГУ второй слот памяти пустой (0 ГБ — заводская прошивка не обновлялась). "
+                f"Первый же adb remount заберёт половину от {free_gb:.1f} ГБ (~{est_gb:.1f} ГБ) под раздел scratch, "
+                f"из-за чего будущее обновление до 2.2.0 (нужно ~9.6 ГБ) гарантированно упадёт на 93%."
+            ),
+            [
+                "Постоянный ADB уже открыт (если вы шли через Пункт [1]) — память super не тронута.",
+                "На прошивках 2.1.4.5+ сам GeelyTune (без Нижней панели и GMB) и обычные APK работают БЕЗ remount.",
+                "Что сделать дальше: обновитесь с флешки до 2.1.4.2 ИЛИ съездите к дилеру на 2.2.0 (не выключая ADB в настройках!).",
+                "После обновления (когда оба слота будут заполнены) запустите Пункт [2] — тогда remount и установка компонентов пройдут безопасно.",
+            ],
         )
-        if not confirmed:
-            STATE.log("⏹️ Открытие системных разделов (remount) отменено пользователем — память super не тронута.", "warning")
-            STATE.set_status("cancelled", "Отменено пользователем перед remount")
-            return False, -1, "", "user_cancelled"
+        return False, -1, "", "blocked_club93_risk"
 
     code_rem, out_rem, err_rem = run_adb(["remount"], timeout=timeout)
     return True, code_rem, out_rem, err_rem
@@ -1519,6 +1511,8 @@ def worker_unlock_and_install():
 
             if os.path.isfile(toggle_apk):
                 worker_install_via_parrot_trust(toggle_apk, "Geely-ADB-Toggle-1.1.0")
+                if STATE.status != "success":
+                    return
             else:
                 STATE.set_error("Файл Geely-ADB-Toggle не найден", "Не найден APK-файл переключателя для установки через доверенный сертификат.")
                 return
@@ -1715,7 +1709,7 @@ def worker_unlock_and_install():
         }
 
     STATE.set_status("success", "Поздравляем! Разблокировка полностью завершена!", 5)
-    STATE.log("🏆 ВСЕ ЭТАПЫ РАЗБЛОКИРОВКИ ВЫПОЛНЕНЫ! Ограничения сняты: ставьте приложения с https://ex5app.wingie.ru/ (от @wingus), свои APK или твики GeelyTune.", "success")
+    STATE.log("🏆 ВСЕ ЭТАПЫ РАЗБЛОКИРОВКИ ВЫПОЛНЕНЫ! Ограничения сняты: ставьте компоненты GeelyTune, свои APK или приложения с https://ex5app.wingie.ru/ (от @wingus).", "success")
 
 
 # ==================== PARROT TRUST (FOR EARLY FIRMWARES < 2.1.4.5) ====================

@@ -123,7 +123,7 @@ def run_full_wizard():
     print(f"\n{C_GREEN}{C_BOLD}[OK] VHAL ЗАФИКСИРОВАН (Set property получен)! Постоянный ADB открыт.{C_RESET}\n")
     print(f"{C_YELLOW}{C_BOLD}⚠️  ВНИМАНИЕ ПО ПЕРЕМЫЧКЕ: ПЕРЕМЫЧКУ СЕЙЧАС НЕ ТРОГАЕМ И НЕ ИЗВЛЕКАЕМ!{C_RESET}")
     print(f"{C_WHITE}Оставьте сервисную перемычку в разъёме на всё время настройки.{C_RESET}")
-    print(f"Извлекать перемычку будем {C_GREEN}ТОЛЬКО ПОСЛЕ УСТАНОВКИ GEELYTUNE И ТВИКОВ{C_RESET}.")
+    print(f"Извлекать перемычку будем {C_GREEN}ТОЛЬКО ПОСЛЕ УСТАНОВКИ GEELYTUNE И ЕГО КОМПОНЕНТОВ{C_RESET}.")
     print("Для безопасного извлечения:")
     print(" 1. Выключите питание автомобиля через меню ГУ («Выключить питание»).")
     print(" 2. Подождите ровно 1 минуту до полного погасания экрана и обесточивания блоков.")
@@ -201,43 +201,55 @@ def run_quick_unlock(auto_confirm=False, skip_post_prompt=False):
 
 
 def post_unlock_prompt():
-    """Prompt after successful unlock to open ex5app store or GeelyTune."""
+    """Prompt after successful unlock to open GeelyTune, ex5app store (2.1.4.5+), or Parrot Trust (2.1.3.x)."""
     clear_screen()
     print_banner()
+    lt = getattr(STATE, "last_test", None) or {}
+    is_early_parrot = (lt.get("parrot_status_desc") == "hardcoded")
+
     print(f"\n{C_GREEN}{C_BOLD}[OK] ПОЗДРАВЛЯЕМ! РАЗБЛОКИРОВКА СИСТЕМЫ ПОЛНОСТЬЮ ЗАВЕРШЕНА!{C_RESET}\n")
     print(" • Постоянный ADB: зафиксирован в ядре и VHAL навсегда")
-    print(" • Проверка Parrot certificates / верификаторы: отключены (установка APK разрешена)")
+    if is_early_parrot:
+        print(" • Защита Parrot: вшита в прошивку 2.1.3.x — свои APK ставьте через пункт [T] Parrot Trust")
+    else:
+        print(" • Проверка Parrot certificates / верификаторы: отключены (установка APK разрешена)")
     print(" • Проверяющий AutoInstallVerifier: отключен")
     print(" • Приложение Geely-ADB-Toggle: готово к работе на экране авто\n")
-    print(f"{C_GRAY}💡 Для прошивки T 1.0.0 (262972): если сайт GeelyTune напишет «нет root» для Нижней панели / GMB —")
-    print(f"   сначала поставьте только сам GeelyTune, а остальное доставьте уже изнутри GeelyTune на экране ГУ.{C_RESET}\n")
-    print(f"{C_YELLOW}{C_BOLD}🔌 ВАЖНОЕ ПРАВИЛО ПО ИЗВЛЕЧЕНИЮ ПЕРЕМЫЧКИ:{C_RESET}")
+    print(f"{C_GRAY}[i] Для прошивки T 1.0.0 (262972): если сайт GeelyTune напишет «нет root» для Нижней панели / GMB —")
+    print(f"    сначала поставьте только сам GeelyTune, а остальное доставьте уже изнутри GeelyTune на экране ГУ.{C_RESET}\n")
+    print(f"{C_YELLOW}{C_BOLD}[!] ВАЖНОЕ ПРАВИЛО ПО ИЗВЛЕЧЕНИЮ ПЕРЕМЫЧКИ:{C_RESET}")
     print(" • Если вы открывали порт с нуля, перемычка сейчас всё ещё остаётся в разъёме.")
-    print(f" • {C_GREEN}ТОЛЬКО ПОСЛЕ УСТАНОВКИ GEELYTUNE, ВСЕХ ТВИКОВ И НУЖНЫХ ПРОГРАММ:{C_RESET}")
+    print(f" • {C_GREEN}ТОЛЬКО ПОСЛЕ УСТАНОВКИ GEELYTUNE, ЕГО КОМПОНЕНТОВ И НУЖНЫХ ПРОГРАММ:{C_RESET}")
     print("   1. Выключите питание автомобиля через меню ГУ («Выключить питание»).")
     print("   2. Подождите ровно 1 минуту (экран должен полностью погаснуть, а блоки обесточиться).")
     print("   3. Аккуратно извлеките сервисную перемычку из разъёма и соберите панель.")
     print("   Порт ADB уже зафиксирован в памяти бортового компьютера (VHAL) навсегда!\n")
     print(f"{C_CYAN}КУДА ПЕРЕЙТИ ДАЛЬШЕ?{C_RESET}")
-    print(f" {C_GREEN}[1]{C_RESET} Открыть веб-магазин {C_BOLD}EX5 Apps{C_RESET} (https://ex5app.wingie.ru/ — софт от @wingus через браузер)")
-    print(f" {C_WHITE}[2]{C_RESET} Открыть веб-сервис {C_BOLD}GeelyTune{C_RESET} (https://geelytune.github.io — твики ГУ)")
+    print(f" {C_GREEN}[1]{C_RESET} Открыть веб-сервис {C_BOLD}GeelyTune{C_RESET} (https://geelytune.github.io — компоненты ГУ)")
+    if is_early_parrot:
+        print(f" {C_WHITE}[2]{C_RESET} Установить свои APK через {C_BOLD}[T] Parrot Trust{C_RESET} (магазин EX5 Apps не поддерживается на 2.1.3.x)")
+    else:
+        print(f" {C_WHITE}[2]{C_RESET} Открыть веб-магазин {C_BOLD}EX5 Apps{C_RESET} (https://ex5app.wingie.ru/ — софт от @wingus через браузер)")
     print(f" {C_GRAY}[0] Вернуться в главное меню{C_RESET}\n")
-    
+
     ans = safe_input(f"{C_CYAN}Выберите действие [1, 2, 0] > {C_RESET}", default="1").strip()
     if ans == "1":
-        print(f"\n{C_CYAN}Освобождаем USB-разъём (завершаем фоновые процессы adb.exe)...{C_RESET}")
-        stop_adb_server()
-        print(f"{C_GREEN}[OK] Служба ADB остановлена. Порт полностью свободен для браузера (WebUSB)!{C_RESET}")
-        webbrowser.open("https://ex5app.wingie.ru/")
-        print(f"{C_WHITE}В открывшейся вкладке нажмите «Подключить» и устанавливайте софт прямо из браузера.{C_RESET}")
-        time.sleep(2)
-    elif ans == "2":
         print(f"\n{C_CYAN}Освобождаем USB-разъём (завершаем фоновые процессы adb.exe)...{C_RESET}")
         stop_adb_server()
         print(f"{C_GREEN}[OK] Служба ADB остановлена. Порт полностью свободен для браузера (WebUSB)!{C_RESET}")
         webbrowser.open("https://geelytune.github.io")
         print(f"{C_WHITE}В открывшейся вкладке нажмите «Подключить» и выберите ваш автомобиль.{C_RESET}")
         time.sleep(2)
+    elif ans == "2":
+        if is_early_parrot:
+            run_parrot_trust_wizard()
+        else:
+            print(f"\n{C_CYAN}Освобождаем USB-разъём (завершаем фоновые процессы adb.exe)...{C_RESET}")
+            stop_adb_server()
+            print(f"{C_GREEN}[OK] Служба ADB остановлена. Порт полностью свободен для браузера (WebUSB)!{C_RESET}")
+            webbrowser.open("https://ex5app.wingie.ru/")
+            print(f"{C_WHITE}В открывшейся вкладке нажмите «Подключить» и устанавливайте софт прямо из браузера.{C_RESET}")
+            time.sleep(2)
 
 
 def run_parrot_trust_wizard():
@@ -333,10 +345,13 @@ def handle_browser_session(url, site_name, is_geelytune=False):
 
     site_label = "GeelyTune (ГТ)" if is_geelytune else site_name
     browser_opened_msg = ""
+    first_draw = True
     while True:
-        if browser_opened_msg:
+        if not first_draw:
             render_browser_session_screen(url, site_name, is_geelytune=is_geelytune)
-            print(browser_opened_msg)
+            if browser_opened_msg:
+                print(browser_opened_msg)
+        first_draw = False
         print(f"  {C_GREEN}{C_BOLD}[1]{C_RESET} Перейти на сайт {site_label} (открыть в браузере)")
         print(f"  {C_CYAN}{C_BOLD}[2]{C_RESET} Вернуться назад в меню и перехватить ADB")
         act = safe_input(f"\n{C_CYAN}Выберите действие [1-2] > {C_RESET}", default="").strip()
@@ -571,7 +586,7 @@ def main():
                     time.sleep(1.2)
                     run_quick_unlock(auto_confirm=True)
             elif choice == "4":
-                handle_browser_session("https://geelytune.github.io", "GeelyTune (твики и помощник ГУ)", is_geelytune=True)
+                handle_browser_session("https://geelytune.github.io", "GeelyTune (компоненты и помощник ГУ)", is_geelytune=True)
             elif choice == "5":
                 handle_ex5apps_proxy_session()
             elif choice == "6":
@@ -591,14 +606,14 @@ def main():
                 play_sound("step")
                 run_interactive_task(STATE, lambda: reclaim_adb_connection(retries=2, delay=0.7, force_usb_reset=True), "Перезапуск службы ADB")
             elif choice == "4":
-                handle_browser_session("https://geelytune.github.io", "GeelyTune (твики и помощник ГУ)", is_geelytune=True)
+                handle_browser_session("https://geelytune.github.io", "GeelyTune (компоненты и помощник ГУ)", is_geelytune=True)
             elif choice == "5":
                 handle_ex5apps_proxy_session()
             else:
                 time.sleep(0.2)
         elif connected:
             if choice in ["", "1", "4"]:
-                handle_browser_session("https://geelytune.github.io", "GeelyTune (твики и помощник ГУ)", is_geelytune=True)
+                handle_browser_session("https://geelytune.github.io", "GeelyTune (компоненты и помощник ГУ)", is_geelytune=True)
             elif choice in ["2", "5"]:
                 handle_ex5apps_proxy_session()
             elif choice == "3":
