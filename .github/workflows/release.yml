@@ -55,6 +55,24 @@ jobs:
           fi
         shell: bash
 
+      - name: Inject build-time secrets (if configured)
+        shell: bash
+        env:
+          FW2142_URL: ${{ secrets.FW2142_URL }}
+          FW2142_PASSWORD: ${{ secrets.FW2142_PASSWORD }}
+        run: |
+          python - <<'PY'
+          import os
+          url = (os.environ.get("FW2142_URL") or "").strip()
+          pwd = (os.environ.get("FW2142_PASSWORD") or "").strip()
+          if url or pwd:
+              with open("core/_fw_secrets.py", "w", encoding="utf-8") as f:
+                  f.write(f"FW2142_URL = {url!r}\nFW2142_PASSWORD = {pwd!r}\n")
+              print("Generated core/_fw_secrets.py (values hidden)")
+          else:
+              print("Secrets not configured; building without embedded FW2142 link")
+          PY
+
       # Download Win7-compatible Platform-Tools r31.0.3 for Windows 7 build
       - name: Prepare Windows 7 compatible ADB (r31.0.3)
         if: matrix.os-name == 'Windows 7 (x86)'
@@ -170,10 +188,12 @@ jobs:
             * **Пакетная очередь для магазина EX5 Apps** + **авто-лечение `ADB gadget` в Windows (`pnputil`)**.
 
   build_macos:
-    name: Build macOS (non-blocking)
-    needs: release
+    name: Build macOS (parallel, non-blocking)
     runs-on: macos-latest
+    timeout-minutes: 45
     continue-on-error: true
+    outputs:
+      built: ${{ steps.upload_macos.outcome == 'success' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -187,6 +207,24 @@ jobs:
       - name: Install PyInstaller
         run: pip install pyinstaller
 
+      - name: Inject build-time secrets (if configured)
+        shell: bash
+        env:
+          FW2142_URL: ${{ secrets.FW2142_URL }}
+          FW2142_PASSWORD: ${{ secrets.FW2142_PASSWORD }}
+        run: |
+          python - <<'PY'
+          import os
+          url = (os.environ.get("FW2142_URL") or "").strip()
+          pwd = (os.environ.get("FW2142_PASSWORD") or "").strip()
+          if url or pwd:
+              with open("core/_fw_secrets.py", "w", encoding="utf-8") as f:
+                  f.write(f"FW2142_URL = {url!r}\nFW2142_PASSWORD = {pwd!r}\n")
+              print("Generated core/_fw_secrets.py (values hidden)")
+          else:
+              print("Secrets not configured; building without embedded FW2142 link")
+          PY
+
       - name: Build macOS single binary
         run: |
           chmod +x core/bin/adb-darwin core/unlock-hu.sh
@@ -198,8 +236,27 @@ jobs:
             core/main.py
           chmod +x dist_single/GeelyUnlock-macOS
 
+      - name: Upload macOS binary
+        id: upload_macos
+        uses: actions/upload-artifact@v4
+        with:
+          name: GeelyUnlock-macOS
+          path: dist_single/GeelyUnlock-macOS
+
+  attach_macos:
+    name: Attach macOS binary to Release
+    needs: [release, build_macos]
+    if: always() && needs.release.result == 'success' && needs.build_macos.outputs.built == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download macOS artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: GeelyUnlock-macOS
+          path: dist_macos/
+
       - name: Attach macOS binary to Release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist_single/GeelyUnlock-macOS
+          files: dist_macos/GeelyUnlock-macOS
           tag_name: ${{ github.ref_name == 'main' && 'v4.0' || github.ref_name }}

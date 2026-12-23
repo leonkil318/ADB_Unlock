@@ -40,6 +40,9 @@ releases/
 *.swp
 *.swo
 
+# Local secrets (generated from GitHub Secrets in CI)
+core/_fw_secrets.py
+
 # OS, archives & media
 .DS_Store
 Thumbs.db
@@ -53,6 +56,7 @@ desktop.ini
 *.tmp
 *.bak
 *.zip
+*.7z
 *.tar*
 
 # AI agent instructions and skills (local development only)

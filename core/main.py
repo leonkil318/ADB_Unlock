@@ -5,6 +5,7 @@ Standalone executable launcher without browser or local web server requirements.
 
 import sys
 import os
+import subprocess
 import time
 import webbrowser
 
@@ -21,6 +22,8 @@ from engine import (
     reclaim_adb_connection,
     check_devices,
     test_adb_connection,
+    get_fw2142_config,
+    verify_fw2142_file,
     run_adb,
     worker_catch_factory_reset,
     worker_reboot_and_verify,
@@ -490,6 +493,127 @@ def wait_for_cable_and_unlock():
         time.sleep(0.3)
 
 
+def _copy_to_clipboard(text):
+    try:
+        if sys.platform == "win32":
+            subprocess.run(["clip"], input=text.encode("utf-16-le"), check=False, timeout=3)
+            return True
+        if sys.platform == "darwin":
+            subprocess.run(["pbcopy"], input=text.encode("utf-8"), check=False, timeout=3)
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def run_fw2142_assistant():
+    """Hidden pre-update helper shown only for eligible virgin EX5 EM-i (< 2.1.4.2)."""
+    import tui as tui_mod
+    if getattr(tui_mod, "SIMULATION_MODE", False):
+        clear_screen()
+        print_banner()
+        print(f"\n{C_YELLOW}{C_BOLD}┌─ РЕЖИМ ТРЕНАЖЁРА: ЗАГЛУШКА ────────────────────────────────────────────────────────────┐{C_RESET}")
+        print(f"{C_YELLOW}│{C_RESET} В учебном режиме ссылка, пароль и скачивание прошивки отключены.")
+        print(f"{C_YELLOW}│{C_RESET} На реальном автомобиле (EX5 EM-i / Belgee X80, < 2.1.4.2, пустой слот B)")
+        print(f"{C_YELLOW}│{C_RESET} здесь откроется ссылка на скачивание, проверка SHA256 и пошаговая инструкция.")
+        print(f"{C_YELLOW}└────────────────────────────────────────────────────────────────────────────────────────┘{C_RESET}")
+        safe_input(f"\n{C_CYAN}Нажмите Enter...{C_RESET}", default="")
+        return
+    cfg = get_fw2142_config()
+    has_link = bool((cfg.get("url") or "").strip())
+    has_pwd = bool((cfg.get("password") or "").strip())
+    while True:
+        clear_screen()
+        print_banner()
+        print(f"\n{C_CYAN}{C_BOLD}┌─ ПОДГОТОВКА ПРОШИВКИ 2.1.4.2 ДЛЯ ФЛЕШКИ (EX5 EM-i / p145_eu) ──────────────────────────┐{C_RESET}")
+        print(f"{C_CYAN}│{C_RESET} {C_YELLOW}Зачем:{C_RESET} у этого ГУ пустой второй слот (B = 0 ГБ) и прошивка старее 2.1.4.2.")
+        print(f"{C_CYAN}│{C_RESET} Обновление до 2.1.4.2 заполнит оба слота и защитит от «клуба 93%» на 2.2.0.")
+        print(f"{C_CYAN}│{C_RESET} {C_RED}Только для Geely EX5 EM-i / Belgee X80 (antora1000_p145_eu)!{C_RESET} НЕ для электричек (EV / e245_eu)!")
+        print(f"{C_CYAN}│{C_RESET}")
+        print(f"{C_CYAN}│{C_RESET} Файл:   {C_WHITE}{cfg['filename']}{C_RESET} (~{cfg['size_gb']:.2f} ГБ)")
+        if has_pwd:
+            print(f"{C_CYAN}│{C_RESET} Пароль: {C_GREEN}{C_BOLD}{cfg['password']}{C_RESET} (7-Zip AES-256, имена зашифрованы)")
+        else:
+            print(f"{C_CYAN}│{C_RESET} Пароль: {C_GRAY}(не встроен в сборку из исходников — спросите @leonkil318){C_RESET}")
+        print(f"{C_CYAN}│{C_RESET} Место:  нужно ~9–10 ГБ на ПК и флешка {C_WHITE}FAT32 / NTFS{C_RESET} (все .vbf < 2 ГБ)")
+        print(f"{C_CYAN}│{C_RESET}")
+        print(f"{C_CYAN}│{C_RESET} {C_GREEN}{C_BOLD}Инструкция по установке с флешки:{C_RESET}")
+        print(f"{C_CYAN}│{C_RESET}  1. Распакуйте .7z (пароль выше), затем внутренний .ZIP.")
+        print(f"{C_CYAN}│{C_RESET}  2. В корень флешки (FAT32 / NTFS) скопируйте папку {C_WHITE}update{C_RESET} с 8 файлами:")
+        print(f"{C_CYAN}│{C_RESET}     {C_GRAY}6608733182D.vbf .. 6608733189D.vbf{C_RESET} (без лишней папки вокруг!)")
+        print(f"{C_CYAN}│{C_RESET}  3. Если ADB включён — переключите USB в режим {C_YELLOW}«Накопитель / Флешка»{C_RESET}.")
+        print(f"{C_CYAN}│{C_RESET}  4. Вставьте флешку в USB-порт данных ГУ (при включённом питании).")
+        print(f"{C_CYAN}│{C_RESET}  5. Появится окно {C_WHITE}«Your car has a new system to update»{C_RESET}")
+        print(f"{C_CYAN}│{C_RESET}     {C_GRAY}(«Доступно обновление системы автомобиля»){C_RESET} -> нажмите {C_GREEN}Confirm{C_RESET} (Подтвердить).")
+        print(f"{C_CYAN}│{C_RESET}  6. На экране будут окна {C_WHITE}«USB Updating»{C_RESET} (Обновление с USB):")
+        print(f"{C_CYAN}│{C_RESET}     {C_GRAY}«Keep the P gear and do not power off, otherwise the upgrade will fail»{C_RESET}")
+        print(f"{C_CYAN}│{C_RESET}     {C_YELLOW}Держите P (Паркинг), не выключайте питание и не вынимайте флешку!{C_RESET}")
+        print(f"{C_CYAN}│{C_RESET}     Этапы: {C_WHITE}Copying...{C_RESET} (Копирование) -> {C_WHITE}Installing...{C_RESET} (Установка) -> авто перезагрузится само.")
+        print(f"{C_CYAN}│{C_RESET}  7. После загрузки (2.1.4.2) верните USB в режим {C_CYAN}ADB / Отладка{C_RESET}.")
+        print(f"{C_CYAN}│{C_RESET} {C_GRAY}Ссылка не работает (истекли 60 дней)? Напишите @leonkil318{C_RESET}")
+        print(f"{C_CYAN}│{C_RESET} {C_GRAY}или возьмите оригинальный .ZIP в чате и проверьте через [2].{C_RESET}")
+        print(f"{C_CYAN}└────────────────────────────────────────────────────────────────────────────────────────┘{C_RESET}")
+        print()
+        if has_link:
+            print(f"  {C_GREEN}[1]{C_RESET} Открыть ссылку на скачивание в браузере и скопировать пароль")
+            prompt_lbl = "1/2/0"
+        else:
+            print(f"  {C_GRAY}[1] Ссылка недоступна в этой сборке — спросите @leonkil318 или возьмите .ZIP в чате{C_RESET}")
+            prompt_lbl = "2/0"
+        print(f"  {C_CYAN}[2]{C_RESET} Проверить SHA256 скачанного файла (.7z или .ZIP)")
+        print(f"  {C_GRAY}[0]{C_RESET} Назад в меню")
+        ch = safe_input(f"\n{C_CYAN}Ваш выбор [{prompt_lbl}] > {C_RESET}", default="0").strip()
+        if ch == "1":
+            if not has_link:
+                print(f"\n{C_YELLOW}Ссылка не встроена в эту сборку. Напишите @leonkil318 или проверьте .ZIP из чата через [2].{C_RESET}")
+                safe_input(f"\n{C_CYAN}Нажмите Enter...{C_RESET}", default="")
+                continue
+            copied = _copy_to_clipboard(cfg["password"]) if has_pwd else False
+            try:
+                webbrowser.open(cfg["url"])
+                print(f"\n{C_GREEN}[OK] Ссылка открыта в браузере: {cfg['url']}{C_RESET}")
+            except Exception:
+                print(f"\n{C_YELLOW}Откройте ссылку вручную: {cfg['url']}{C_RESET}")
+            if has_pwd:
+                if copied:
+                    print(f"{C_GREEN}[OK] Пароль скопирован в буфер обмена: {cfg['password']}{C_RESET}")
+                else:
+                    print(f"{C_YELLOW}Пароль для 7-Zip: {cfg['password']}{C_RESET}")
+            print(f"{C_GRAY}После скачивания проверьте файл через пункт [2], распакуйте через 7-Zip{C_RESET}")
+            print(f"{C_GRAY}и скопируйте папку update/ (8 файлов .vbf) в корень флешки FAT32 / NTFS.{C_RESET}")
+            safe_input(f"\n{C_CYAN}Нажмите Enter...{C_RESET}", default="")
+        elif ch == "2":
+            raw_path = safe_input(f"\n{C_CYAN}Перетащите файл .7z/.ZIP сюда (или вставьте путь) > {C_RESET}", default="").strip()
+            fp = raw_path.strip('"').strip("'")
+            if not fp:
+                continue
+            print(f"\n{C_CYAN}Считаю SHA256 (~10–25 сек для 3.69 ГБ)...{C_RESET}")
+            def _prog(done, total):
+                pct = int(done * 100 / total)
+                sys.stdout.write(f"\r  Прогресс: {pct:3d}% ({done / (1024**3):.2f} / {total / (1024**3):.2f} GiB)")
+                sys.stdout.flush()
+            ok, kind, digest, msg = verify_fw2142_file(fp, progress_cb=_prog)
+            print()
+            if ok:
+                print(f"\n{C_GREEN}{C_BOLD}[OK] {msg}{C_RESET}")
+                print(f"{C_GRAY}SHA256: {digest}{C_RESET}")
+                if kind == "7z":
+                    if has_pwd:
+                        _copy_to_clipboard(cfg["password"])
+                        print(f"{C_YELLOW}Распакуйте через 7-Zip (пароль: {cfg['password']}), затем скопируйте папку update/ на флешку FAT32 / NTFS.{C_RESET}")
+                    else:
+                        print(f"{C_YELLOW}Распакуйте через 7-Zip, затем скопируйте папку update/ на флешку FAT32 / NTFS.{C_RESET}")
+                else:
+                    print(f"{C_YELLOW}Распакуйте .ZIP и скопируйте папку update/ (8 файлов .vbf) в корень флешки FAT32 / NTFS.{C_RESET}")
+            else:
+                print(f"\n{C_RED}{C_BOLD}[!] {msg}{C_RESET}")
+                if digest:
+                    print(f"{C_GRAY}Получен SHA256: {digest}{C_RESET}")
+            safe_input(f"\n{C_CYAN}Нажмите Enter...{C_RESET}", default="")
+        elif ch in ("0", ""):
+            return
+
+
 def main():
     init_terminal()
 
@@ -556,14 +680,16 @@ def main():
         lt = getattr(STATE, "last_test", None) or {}
         is_virgin = (lt.get("super_status") == "risk_virgin")
         is_213 = (lt.get("parrot_status_desc") == "hardcoded")
+        elig_fw = bool(lt.get("eligible_fw2142"))
 
         if connected and is_virgin:
+            f_opt = "F, " if elig_fw else ""
             if is_213:
-                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (Проверить статус) или выберите [2, S, ?, 0] > {C_RESET}"
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (Проверить статус) или выберите [2, {f_opt}S, ?, 0] > {C_RESET}"
             elif not lt.get("verifier_active"):
-                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune без панели/GMB) или выберите [2-4, S, ?, 0] > {C_RESET}"
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune без панели/GMB) или выберите [2-4, {f_opt}S, ?, 0] > {C_RESET}"
             else:
-                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune без панели/GMB) или выберите [2, 3, S, ?, 0] > {C_RESET}"
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune без панели/GMB) или выберите [2, 3, {f_opt}S, ?, 0] > {C_RESET}"
         elif connected and needs_unlock:
             if is_213:
                 prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (доделать всё автоматически) или выберите [2-4, T, S, ?, 0] > {C_RESET}"
@@ -583,6 +709,10 @@ def main():
         if clow in ["t", "е", "trust"] and connected and is_213 and not is_virgin:
             play_sound("step")
             run_parrot_trust_wizard()
+            continue
+        elif clow in ["f", "а"] and connected and is_virgin and elig_fw:
+            play_sound("step")
+            run_fw2142_assistant()
             continue
         elif clow in ["7", "s", "ы"]:
             enabled = toggle_sound()

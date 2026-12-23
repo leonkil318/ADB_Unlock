@@ -23,6 +23,89 @@ else:
 ROOT_DIR = os.path.dirname(BASE_DIR)
 BIN_DIR = os.path.join(BASE_DIR, 'bin')
 
+# Optional build-time secrets (generated from GitHub Secrets in CI or kept locally in gitignored _fw_secrets.py)
+try:
+    import _fw_secrets as _fw_sec
+    _FW2142_URL = str(getattr(_fw_sec, "FW2142_URL", "") or "").strip()
+    _FW2142_PASSWORD = str(getattr(_fw_sec, "FW2142_PASSWORD", "") or "").strip()
+except Exception:
+    _FW2142_URL = ""
+    _FW2142_PASSWORD = ""
+
+# Hidden recovery/pre-update package metadata (shown strictly for eligible virgin p145_eu < 2.1.4.2)
+FW2142_DEFAULT = {
+    "url": _FW2142_URL,
+    "filename": "P145-J1_S_EX5_EMI_2.1.4.2.7z",
+    "password": _FW2142_PASSWORD,
+    "sha256_7z": "951E4C3DAC4476F7F0BC6044489699C5FECFE37D82BB3079D8E8FC252A82E18F",
+    "sha256_zip": "FA73690ED82F21D462498E1B9805D506DDAA6F1721F28FE868B3D959D06684A2",
+    "platform": "antora1000_p145_eu",
+    "max_inc": 262654,
+    "size_gb": 3.69,
+}
+
+
+def get_fw2142_config():
+    """Return FW 2.1.4.2 metadata (supports optional override via FW2142_CONFIG_URL)."""
+    cfg = dict(FW2142_DEFAULT)
+    cfg_url = (os.environ.get("FW2142_CONFIG_URL") or "").strip()
+    if cfg_url.startswith("https://"):
+        try:
+            import urllib.request
+            req = urllib.request.Request(cfg_url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                remote = json.loads(resp.read().decode("utf-8"))
+                if isinstance(remote, dict):
+                    for k in ("url", "filename", "password", "sha256_7z", "sha256_zip"):
+                        if remote.get(k):
+                            cfg[k] = str(remote[k]).strip()
+        except Exception:
+            pass
+    return cfg
+
+
+def is_eligible_for_fw2142(product_device, fw_inc, super_status):
+    """Return True strictly for virgin EX5 EM-i (p145_eu) older than 2.1.4.2 with empty slot B."""
+    if super_status != "risk_virgin":
+        return False
+    dev = (product_device or "").strip().lower()
+    if dev != FW2142_DEFAULT["platform"]:
+        return False
+    inc_digits = re.sub(r"\D+", "", (fw_inc or "").strip())
+    if not inc_digits:
+        return False
+    try:
+        return int(inc_digits) < FW2142_DEFAULT["max_inc"]
+    except ValueError:
+        return False
+
+
+def verify_fw2142_file(file_path, progress_cb=None):
+    """Stream-hash downloaded .7z or .zip archive and verify SHA256 against expected values."""
+    import hashlib
+    cfg = get_fw2142_config()
+    if not file_path or not os.path.isfile(file_path):
+        return False, "not_found", "", "Файл не найден."
+    total = os.path.getsize(file_path)
+    done = 0
+    h = hashlib.sha256()
+    with open(file_path, "rb") as f:
+        while True:
+            chunk = f.read(8 * 1024 * 1024)
+            if not chunk:
+                break
+            h.update(chunk)
+            done += len(chunk)
+            if callable(progress_cb) and total > 0:
+                progress_cb(done, total)
+    digest = h.hexdigest().upper()
+    if digest == cfg["sha256_7z"].upper():
+        return True, "7z", digest, "Оригинальный архив P145-J1_S_EX5_EMI_2.1.4.2.7z подтверждён."
+    if digest == cfg["sha256_zip"].upper():
+        return True, "zip", digest, "Оригинальный архив P145-J1_S_EX5_EMI_2.1.4.2.ZIP подтверждён."
+    return False, "mismatch", digest, "SHA256 не совпадает — файл повреждён или это не та прошивка!"
+
+
 def mask_serial(serial):
     """Mask ADB device serial for logs/UI (keeps only last 4 chars)."""
     s = (serial or "").strip()
@@ -1043,6 +1126,7 @@ def test_adb_connection():
     _, fw_build, _ = run_adb(["shell", "getprop", "ro.build.display.id"], timeout=5)
     _, fw_inc, _ = run_adb(["shell", "getprop", "ro.build.version.incremental"], timeout=5)
     _, model, _ = run_adb(["shell", "getprop", "ro.product.model"], timeout=5)
+    _, product_device, _ = run_adb(["shell", "getprop", "ro.product.device"], timeout=5)
     _, android_rel, _ = run_adb(["shell", "getprop", "ro.build.version.release"], timeout=5)
 
     build_id = (fw_build.strip() or fw_inc.strip())
@@ -1301,6 +1385,8 @@ def test_adb_connection():
         "super_status": super_status,
         "super_badge": super_badge,
         "super_info": super_info,
+        "product_device": (product_device or "").strip(),
+        "eligible_fw2142": is_eligible_for_fw2142(product_device, fw_inc, super_status),
         "maps_info": maps_info,
         "data_info": data_info,
         "maps_badge": maps_badge,

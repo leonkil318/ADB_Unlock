@@ -78,11 +78,38 @@ def make_lpdump(super_gb=21.0, slot_a_gb=9.0, slot_b_gb=0.0, scratch_gb=0.0):
 # Профили отсортированы строго по возрастанию версии прошивки
 BUILTIN_PROFILES = [
     {
+        "name": "2.1.3.1 — Девственная с завода (ADB ЗАКРЫТ, перемычка, слот B пуст → после ADB появится [F])",
+        "ver_tag": "2.1.3.1",
+        "color": C_RED,
+        "serial": "GEELY-2131-VIRGIN",
+        "model": "Geely EX5",
+        "product_device": "antora1000_p145_eu",
+        "display_id": "antora1000_p145_eu_car-userdebug 11 24.07.01.260317 test-keys",
+        "incremental": "260317",
+        "parrot_mode": "hardcoded",
+        "parrot_disabled": False,
+        "veritymode": "disabled",
+        "adb_open": False,
+        "jumper_ok": True,
+        "root_native": True,
+        "root_forced": False,
+        "verifier_active": True,
+        "toggle_installed": False,
+        "temporary_toggle_adb": False,
+        "has_scratch": False,
+        "remount_needs_reboot": False,
+        "super_gb": 21.0,
+        "slot_a_gb": 8.95,
+        "slot_b_gb": 0.0,
+        "scratch_gb": 0.0,
+    },
+    {
         "name": "2.1.3.1 — Ранняя (тогл под user 10, ADB слетает после reboot, КЛУБ 93%)",
         "ver_tag": "2.1.3.1",
         "color": C_YELLOW,
         "serial": "GEELY-2131-TOGGLE",
         "model": "Geely EX5",
+        "product_device": "antora1000_p145_eu",
         "display_id": "antora1000_p145_eu_car-userdebug 11 24.07.01.260317 test-keys",
         "incremental": "260317",
         "parrot_mode": "hardcoded",
@@ -108,6 +135,7 @@ BUILTIN_PROFILES = [
         "color": C_YELLOW,
         "serial": "GEELY-2131-READY",
         "model": "Geely EX5",
+        "product_device": "antora1000_p145_eu",
         "display_id": "antora1000_p145_eu_car-userdebug 11 24.07.01.260317 test-keys",
         "incremental": "260317",
         "parrot_mode": "hardcoded",
@@ -133,6 +161,7 @@ BUILTIN_PROFILES = [
         "color": C_RED,
         "serial": "GEELY-2134-VIRGIN",
         "model": "Geely EX5",
+        "product_device": "antora1000_p145_eu",
         "display_id": "antora1000_p145_eu_car-userdebug 11 24.07.01.260922 test-keys",
         "incremental": "260922",
         "parrot_mode": "hardcoded",
@@ -153,12 +182,39 @@ BUILTIN_PROFILES = [
         "scratch_gb": 0.0,
     },
     {
-        "name": "2.1.3.4 — Заводская с ОТКРЫТЫМ ADB (слот B пуст — защита от «клуба 93%»)",
+        "name": "2.1.3.4 — EX5 EM-i с ОТКРЫТЫМ ADB (слот B пуст — защита от «клуба 93%» и пасхалка [F])",
         "ver_tag": "2.1.3.4",
         "color": C_YELLOW,
         "serial": "GEELY-2134-OPEN",
         "model": "Geely EX5",
+        "product_device": "antora1000_p145_eu",
         "display_id": "antora1000_p145_eu_car-userdebug 11 24.07.01.260922 test-keys",
+        "incremental": "260922",
+        "parrot_mode": "hardcoded",
+        "parrot_disabled": False,
+        "veritymode": "disabled",
+        "adb_open": True,
+        "jumper_ok": True,
+        "root_native": True,
+        "root_forced": False,
+        "verifier_active": True,
+        "toggle_installed": False,
+        "temporary_toggle_adb": False,
+        "has_scratch": False,
+        "remount_needs_reboot": False,
+        "super_gb": 21.0,
+        "slot_a_gb": 8.95,
+        "slot_b_gb": 0.0,
+        "scratch_gb": 0.0,
+    },
+    {
+        "name": "2.1.3.4 — EX5 EV (e245_eu, слот B пуст — [F] должен быть СКРЫТ)",
+        "ver_tag": "2.1.3.4",
+        "color": C_YELLOW,
+        "serial": "GEELY-2134-EV",
+        "model": "Geely EX5 EV",
+        "product_device": "antora1000_e245_eu",
+        "display_id": "antora1000_e245_eu_car-userdebug 11 24.07.01.260922 test-keys",
         "incremental": "260922",
         "parrot_mode": "hardcoded",
         "parrot_disabled": False,
@@ -183,6 +239,7 @@ BUILTIN_PROFILES = [
         "color": C_CYAN,
         "serial": "GEELY-2142-VIRGIN",
         "model": "Geely EX5",
+        "product_device": "antora1000_p145_eu",
         "display_id": "antora1000_p145_eu_car-userdebug 11 24.07.01.262130.262654 262654 test-keys",
         "incremental": "262654",
         "parrot_mode": "prop",
@@ -208,6 +265,7 @@ BUILTIN_PROFILES = [
         "color": C_GREEN,
         "serial": "GEELY-2142-FLASH",
         "model": "Geely EX5",
+        "product_device": "antora1000_p145_eu",
         "display_id": "antora1000_p145_eu_car-userdebug 11 24.07.01.262130.262654 262654 test-keys",
         "incremental": "262654",
         "parrot_mode": "prop",
@@ -228,11 +286,12 @@ BUILTIN_PROFILES = [
         "scratch_gb": 0.0,
     },
     {
-        "name": "2.2.0 — GMC / после дилера (Parrot нет, root через setprop, scratch 1.58 ГБ)",
+        "name": "2.2.0 — Сток после дилера (без GMC — подпись GMC НЕ должна появляться)",
         "ver_tag": "2.2.0",
         "color": C_GREEN,
-        "serial": "GEELY-220-GMC",
+        "serial": "GEELY-220-STOCK",
         "model": "Geely EX5",
+        "product_device": "antora1000_p145_eu",
         "display_id": "antora1000_p145_eu_car-userdebug 11 24.07.01.263020.263924 263924 test-keys",
         "incremental": "263924",
         "parrot_mode": "absent",
@@ -245,6 +304,33 @@ BUILTIN_PROFILES = [
         "verifier_active": True,
         "toggle_installed": False,
         "temporary_toggle_adb": False,
+        "has_scratch": True,
+        "remount_needs_reboot": False,
+        "super_gb": 21.0,
+        "slot_a_gb": 8.88,
+        "slot_b_gb": 8.95,
+        "scratch_gb": 1.58,
+    },
+    {
+        "name": "2.2.0 — С установленной GMC (com.logstas.myregion — тест детектора GMC)",
+        "ver_tag": "2.2.0",
+        "color": C_GREEN,
+        "serial": "GEELY-220-GMC",
+        "model": "Geely EX5",
+        "product_device": "antora1000_p145_eu",
+        "display_id": "antora1000_p145_eu_car-userdebug 11 24.07.01.263020.263924 263924 test-keys",
+        "incremental": "263924",
+        "parrot_mode": "absent",
+        "parrot_disabled": True,
+        "veritymode": "disabled",
+        "adb_open": True,
+        "jumper_ok": False,
+        "root_native": True,
+        "root_forced": False,
+        "verifier_active": False,
+        "toggle_installed": True,
+        "temporary_toggle_adb": False,
+        "gmc_packages": ["com.logstas.myregion"],
         "has_scratch": True,
         "remount_needs_reboot": False,
         "super_gb": 21.0,
@@ -267,6 +353,23 @@ class EmulatorRig:
             self.s["lpdump_text"] = make_lpdump(
                 self.s["super_gb"], self.s["slot_a_gb"], self.s["slot_b_gb"], self.s["scratch_gb"]
             )
+
+    def simulate_flash_2142(self):
+        """Simulate successful USB flash update to 2.1.4.2 (fills slot B, preserves ADB)."""
+        self.s["display_id"] = "antora1000_p145_eu_car-userdebug 11 24.07.01.262130.262654 262654 test-keys"
+        self.s["incremental"] = "262654"
+        self.s["parrot_mode"] = "prop"
+        self.s["parrot_disabled"] = False
+        self.s["verifier_active"] = True
+        self.s["adb_open"] = True
+        self.s["has_scratch"] = False
+        self.s["slot_a_gb"] = 8.88
+        self.s["slot_b_gb"] = 8.95
+        self.s["scratch_gb"] = 0.0
+        self.s["lpdump_text"] = make_lpdump(
+            self.s["super_gb"], self.s["slot_a_gb"], self.s["slot_b_gb"], 0.0
+        )
+        self.s["boot_id"] = str(uuid.uuid4())
 
     def _is_online(self):
         if time.time() < self.s.get("reboot_until", 0.0):
@@ -349,6 +452,8 @@ class EmulatorRig:
                 return 0, "1", ""
             if "getprop ro.product.model" in cmd:
                 return 0, self.s["model"], ""
+            if "getprop ro.product.device" in cmd:
+                return 0, self.s.get("product_device", "antora1000_p145_eu"), ""
             if "getprop ro.build.display.id" in cmd:
                 return 0, self.s["display_id"], ""
             if "getprop ro.build.version.incremental" in cmd:
@@ -387,11 +492,14 @@ class EmulatorRig:
             if "pidof adbd" in cmd:
                 return 0, "1234", ""
             if "pm list packages -e" in cmd:
-                return (0, "", "") if not self.s["verifier_active"] else (0, "package:com.ecarx.xsfinstallverifier", "" )
+                return (0, "", "") if not self.s["verifier_active"] else (0, "package:com.ecarx.xsfinstallverifier", "")
             if "pm list packages" in cmd:
                 pkgs = ["package:com.android.settings"]
                 if self.s["toggle_installed"] and ("--user 10" in cmd or "-u" in cmd):
                     pkgs.append("package:com.yahooeu2k.ex5.adbtoggle")
+                if "--user 10" in cmd or "-u" in cmd:
+                    for gp in self.s.get("gmc_packages", []):
+                        pkgs.append(f"package:{gp}")
                 return 0, "\n".join(pkgs), ""
             if "pm disable-user" in cmd and "com.ecarx.xsfinstallverifier" in cmd:
                 self.s["verifier_active"] = False
@@ -439,7 +547,7 @@ def choose_launch_mode():
             f"{C_WHITE}Выберите режим работы перед началом:{C_RESET}",
             "",
             f"{C_GREEN}{C_BOLD}[1] Реальная работа с автомобилем{C_RESET} {C_GRAY}(Enter по умолчанию • кабель USB-A){C_RESET}",
-            f"{C_YELLOW}{C_BOLD}[2] Тренажёр / Симуляция{C_RESET} {C_GRAY}(безопасное обучение на 7 сценариях без авто){C_RESET}",
+            f"{C_YELLOW}{C_BOLD}[2] Тренажёр / Симуляция{C_RESET} {C_GRAY}(безопасное обучение на {len(BUILTIN_PROFILES)} сценариях без авто){C_RESET}",
             "",
             f"{C_GRAY}[0] Выход из программы{C_RESET}",
         ]
@@ -498,5 +606,31 @@ def activate_simulator(profile, engine_mod, main_mod, tui_mod):
 
     engine_mod.worker_catch_factory_reset = sim_catch
     main_mod.worker_catch_factory_reset = sim_catch
+
+    def sim_fw2142():
+        clear_screen()
+        print_banner()
+        print(f"\n{C_YELLOW}{C_BOLD}┌─ РЕЖИМ ТРЕНАЖЁРА: ОБНОВЛЕНИЕ С ФЛЕШКИ 2.1.4.2 (ЗАГЛУШКА) ──────────────────────────────┐{C_RESET}")
+        print(f"{C_YELLOW}│{C_RESET} В тренажёре ссылка, пароль и скачивание прошивки {C_RED}отключены{C_RESET}.")
+        print(f"{C_YELLOW}│{C_RESET} {C_GREEN}На реальном автомобиле{C_RESET} (EX5 EM-i / Belgee X80, < 2.1.4.2, пустой слот B)")
+        print(f"{C_YELLOW}│{C_RESET} здесь сработают ссылка на скачивание, проверка SHA256 и инструкция с флешки.")
+        print(f"{C_YELLOW}└────────────────────────────────────────────────────────────────────────────────────────┘{C_RESET}")
+        print()
+        ans = safe_input(f"{C_YELLOW}[ТРЕНАЖЁР] Смоделировать прошивку с флешки до 2.1.4.2? [1 - Да, 0 - Нет] > {C_RESET}", default="0").strip()
+        if ans == "1":
+            print(f"\n  {C_WHITE}[Экран ГУ] «Your car has a new system to update» -> нажат Confirm{C_RESET}")
+            time.sleep(0.7)
+            print(f"  {C_YELLOW}[Экран ГУ] «USB Updating» — Держите P, не выключайте питание...{C_RESET}")
+            print(f"  {C_CYAN}[Экран ГУ] Copying... 100%{C_RESET}")
+            time.sleep(0.7)
+            print(f"  {C_CYAN}[Экран ГУ] Installing... 100%{C_RESET}")
+            time.sleep(0.7)
+            print(f"  {C_GREEN}[Экран ГУ] Перезагрузка -> загружена 2.1.4.2 (262654), оба слота A/B заполнены!{C_RESET}")
+            rig.simulate_flash_2142()
+            engine_mod.STATE.last_test = None
+            engine_mod.test_adb_connection()
+            time.sleep(1.0)
+
+    main_mod.run_fw2142_assistant = sim_fw2142
     tui_mod.SIMULATION_MODE = True
     return rig

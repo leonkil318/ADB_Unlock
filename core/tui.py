@@ -485,6 +485,8 @@ def render_menu(state, classic_mode=False):
             else:
                 print_menu_item(f"{C_WHITE}[2]{C_RESET} Проверить статус ГУ (Диагностика)")
                 print_menu_item(f"{C_WHITE}[3]{C_RESET} Перезапустить службу ADB")
+        if t.get("eligible_fw2142"):
+            print_menu_item(f"{C_CYAN}{C_BOLD}[F] Подготовка флешки с 2.1.4.2 (ссылка + пароль + проверка SHA256){C_RESET}")
         print_menu_item(f"[S] Звук: {sound_badge}  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
     elif connected and needs_unlock:
         print_menu_item(f"{C_GREEN}{C_BOLD}[Enter / 1] Завершить настройку автоматически (Снять защиту + Поставить ADB-Toggle){C_RESET}")
