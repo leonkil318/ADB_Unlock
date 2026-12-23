@@ -278,8 +278,10 @@ def render_diagnostic_card(state):
     has_test = bool(t)
     t = t or {}
 
+    from engine import mask_serial
     connected = t.get("connected", state.device_state == "connected")
-    serial = t.get("serial") or state.device_serial or "Не обнаружено"
+    raw_serial = t.get("serial") or state.device_serial or ""
+    serial = mask_serial(raw_serial) if raw_serial else "Не обнаружено"
     model = t.get("model") or ("Штатное ГУ Geely" if connected else "-")
     os_info = t.get("os_info") or t.get("firmware") or ("ОС Android" if connected else "-")
 
@@ -382,6 +384,14 @@ def render_diagnostic_card(state):
         if connected and has_test and t.get("super_badge"):
             p_sup = pad_box_line(f"Память super:  {super_badge}", inner)
             print(f"{C_CYAN}│{C_RESET} {p_sup} {C_CYAN}│{C_RESET}")
+        gmc_stat = t.get("gmc_status", "none") if (connected and has_test) else "none"
+        if gmc_stat == "installed":
+            p_gmc = pad_box_line(f"Прошивка GMC:  {C_YELLOW}[ УСТАНОВЛЕНА (com.logstas.myregion) ]{C_RESET}", inner)
+            print(f"{C_CYAN}│{C_RESET} {p_gmc} {C_CYAN}│{C_RESET}")
+        elif gmc_stat == "traces":
+            gmc_list = ", ".join((t.get("gmc_packages") or [])[:3])
+            p_gmc = pad_box_line(f"Прошивка GMC:  {C_YELLOW}[ СЛЕДЫ: {gmc_list} ]{C_RESET}", inner)
+            print(f"{C_CYAN}│{C_RESET} {p_gmc} {C_CYAN}│{C_RESET}")
         if connected and has_test and (t.get("maps_badge") or t.get("data_badge")):
             m_b = t.get("maps_badge") or f"{C_GRAY}нет данных{C_RESET}"
             d_b = t.get("data_badge") or f"{C_GRAY}нет данных{C_RESET}"
@@ -404,6 +414,11 @@ def render_diagnostic_card(state):
         print_single(f"Верификатор:   {verifier_badge}")
         if connected and has_test and t.get("super_badge"):
             print_single(f"Память super:  {super_badge}")
+        gmc_stat = t.get("gmc_status", "none") if (connected and has_test) else "none"
+        if gmc_stat == "installed":
+            print_single(f"Прошивка GMC:  {C_YELLOW}[ УСТАНОВЛЕНА ]{C_RESET}")
+        elif gmc_stat == "traces":
+            print_single(f"Прошивка GMC:  {C_YELLOW}[ СЛЕДЫ ]{C_RESET}")
         if connected and has_test and t.get("maps_badge"):
             print_single(f"Карты /maps:   {t['maps_badge']}")
         if connected and has_test and t.get("data_badge"):

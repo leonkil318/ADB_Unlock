@@ -23,6 +23,25 @@ else:
 ROOT_DIR = os.path.dirname(BASE_DIR)
 BIN_DIR = os.path.join(BASE_DIR, 'bin')
 
+def mask_serial(serial):
+    """Mask ADB device serial for logs/UI (keeps only last 4 chars)."""
+    s = (serial or "").strip()
+    if not s:
+        return ""
+    if s.startswith("****") or s == "REDACTED":
+        return s
+    if len(s) <= 4:
+        return "REDACTED"
+    return f"****{s[-4:]}"
+
+
+def _scrub_serial_text(text, serial):
+    s = (serial or "").strip()
+    if s and len(s) >= 6 and s in text:
+        return text.replace(s, mask_serial(s))
+    return text
+
+
 def get_resource_path(relative_path):
     """Returns absolute path to a bundled or local resource."""
     if getattr(sys, 'frozen', False) and hasattr(sys, '_MEIPASS'):
@@ -227,6 +246,7 @@ class AppState:
             if clean_text.startswith(em):
                 clean_text = clean_text[len(em):].strip()
 
+        clean_text = _scrub_serial_text(clean_text, self.device_serial)
         entry = f"[{timestamp}] {prefix} {clean_text}"
         
         with self.lock:
@@ -1007,7 +1027,7 @@ def test_adb_connection():
     STATE.device_state = "connected"
     if len(connected_devs) > 1:
         STATE.log(f"⚠️ Внимание: к ноутбуку подключено несколько устройств ({len(connected_devs)}). Отключите посторонние телефоны/планшеты.", "warning")
-    STATE.log(f"✅ Автомобиль успешно подключен! Серийный номер: {serial}", "success")
+    STATE.log(f"✅ Автомобиль успешно подключен! Серийный номер: {mask_serial(serial)}", "success")
 
     # 2. Test root access
     STATE.log("🔑 Проверка доступа суперпользователя (adb root)...", "cmd")
@@ -1065,8 +1085,8 @@ def test_adb_connection():
     else:
         parrot_locked = False
         parrot_status_desc = "absent"
-        fw_family = "Ветка ~2.2.0 / GMC (Parrot отсутствует)"
-        STATE.log("🔓 Защита Parrot: ОТСУТСТВУЕТ (ветка ~2.2.0 / GMC под маской T1.0.0; ориентир: пункт «Лимит скорости» в меню ГУ).", "success")
+        fw_family = "Ветка ~2.2.0 (Parrot отсутствует)"
+        STATE.log("🔓 Защита Parrot: ОТСУТСТВУЕТ (ветка ~2.2.0 под маской T1.0.0; ориентир: пункт «Лимит скорости» в меню ГУ).", "success")
 
     inc_ver = fw_inc.strip()
     inc_tag = f" [{inc_ver}]" if inc_ver else ""
@@ -1083,12 +1103,14 @@ def test_adb_connection():
     else:
         STATE.log("🔓 Системный верификатор AutoInstallVerifier: ОТКЛЮЧЕН или отсутствует", "success")
 
-    # 6. Check toggle app (check both user 10 driver profile and all users)
+    # 6. Check toggle app and GMC package markers (check both user 10 driver profile and all users)
     _, toggle_u10, _ = run_adb(["shell", "pm", "list", "packages", "--user", "10"], timeout=5)
     _, toggle_all, _ = run_adb(["shell", "pm", "list", "packages", "-u"], timeout=5)
     toggle_out = f"{toggle_u10 or ''}\n{toggle_all or ''}"
+    toggle_fb = ""
     if not toggle_out.strip():
-        _, toggle_out, _ = run_adb(["shell", "pm", "list", "packages"], timeout=5)
+        _, toggle_fb, _ = run_adb(["shell", "pm", "list", "packages"], timeout=5)
+        toggle_out = toggle_fb
     toggle_installed = any(pkg in toggle_out for pkg in ["com.yahooeu2k.ex5.adbtoggle", "com.geely.adbtoggle", "adbtoggle", "geelyadbtoggle"])
     gt_installed = "dev.mertsalov.geelytune" in toggle_out
     gmb_pkg_installed = "dev.mertsalov.geelymediabridge" in toggle_out
@@ -1096,6 +1118,17 @@ def test_adb_connection():
         STATE.log("📱 Приложение переключателя ADB-Toggle: уже установлено на ГУ", "info")
     else:
         STATE.log("📱 Приложение переключателя ADB-Toggle: не найдено (будет установлено при необходимости)", "info")
+
+    gmc_status, gmc_packages = detect_gmc_packages(toggle_u10 or toggle_fb, toggle_all)
+    if gmc_status == "installed":
+        fw_family = f"{fw_family} • GMC"
+        os_info = f"Android {android_ver}{inc_tag} • {fw_family}" if android_ver else (f"{inc_ver} • {fw_family}" if inc_ver else fw_family)
+        STATE.log("🧩 Обнаружена прошивка GMC (com.logstas.myregion).", "warning")
+        STATE.log("💡 Перед обновлением у ОД — обновляйтесь у авторов GMC или просите дилера удалить её, иначе может слететь ADB.", "info")
+    elif gmc_status == "traces":
+        fw_family = f"{fw_family} • следы GMC"
+        os_info = f"Android {android_ver}{inc_tag} • {fw_family}" if android_ver else (f"{inc_ver} • {fw_family}" if inc_ver else fw_family)
+        STATE.log(f"ℹ️ Обнаружены следы GMC: {', '.join(gmc_packages[:5])}", "warning")
 
     # 7. Check super / scratch layout (Club 93% check)
     super_status = "unknown"
@@ -1112,7 +1145,7 @@ def test_adb_connection():
                 )
                 if c_scr == 0:
                     super_info["has_scratch"] = True
-            super_status, super_badge, s_lvl, s_msg = diagnose_super_status(super_info, parrot_status_desc)
+            super_status, super_badge, s_lvl, s_msg = diagnose_super_status(super_info, parrot_status_desc, gmc_status=gmc_status)
             if s_msg:
                 STATE.log(s_msg, s_lvl)
         else:
@@ -1211,6 +1244,10 @@ def test_adb_connection():
             done_items.append(f"scratch {scr_sz}")
     if gt_installed:
         done_items.append("GeelyTune")
+    if gmc_status == "installed":
+        done_items.append("GMC")
+    elif gmc_status == "traces":
+        done_items.append("следы GMC")
     if overlay_panel:
         done_items.append("Нижняя панель")
     if overlay_gmb or gmb_pkg_installed:
@@ -1246,7 +1283,7 @@ def test_adb_connection():
     res = {
         "ok": True,
         "connected": True,
-        "serial": serial,
+        "serial": mask_serial(serial),
         "model": model_info,
         "firmware": os_info,
         "os_info": os_info,
@@ -1256,6 +1293,8 @@ def test_adb_connection():
         "verifier_active": verifier_active,
         "toggle_installed": toggle_installed,
         "gt_installed": gt_installed,
+        "gmc_status": gmc_status,
+        "gmc_packages": gmc_packages,
         "overlay_panel": overlay_panel,
         "overlay_gmb": overlay_gmb or gmb_pkg_installed,
         "done_items": done_items,
@@ -1465,7 +1504,31 @@ def analyze_super_layout(lpdump_text):
     return res
 
 
-def diagnose_super_status(info, parrot_status_desc=""):
+def detect_gmc_packages(pkg_text_active="", pkg_text_uninstalled=""):
+    """Detect GMC firmware or residual traces from `pm list packages` output."""
+    def _extract(text):
+        found = []
+        for raw_line in (text or "").splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            pkg = line.split(":", 1)[1].strip() if line.startswith("package:") else line
+            low = pkg.lower()
+            if "logstas" in low or "dayslar" in low or "com.gmc." in low:
+                found.append(pkg)
+        return found
+
+    active = _extract(pkg_text_active)
+    extra = _extract(pkg_text_uninstalled)
+    all_pkgs = sorted(set(active + extra))
+    if any(p.lower() == "com.logstas.myregion" for p in active):
+        return "installed", all_pkgs
+    if all_pkgs:
+        return "traces", all_pkgs
+    return "none", []
+
+
+def diagnose_super_status(info, parrot_status_desc="", gmc_status="none"):
     """Classify super/scratch state for diagnostics (detects Club 93% or virgin slot B risk)."""
     if not info or info.get("super_bytes", 0) <= 0:
         return "unknown", "", "info", ""
@@ -1478,11 +1541,13 @@ def diagnose_super_status(info, parrot_status_desc=""):
     is_220 = (parrot_status_desc == "absent")
 
     if is_220:
+        tag = "2.2.0 + GMC" if gmc_status == "installed" else "2.2.0"
+        badge = "OK (2.2.0 + GMC)" if gmc_status == "installed" else "OK (2.2.0)"
         if has_scratch:
-            msg = f"Память super: уже на 2.2.0 / GMC (scratch ~{scratch_gb:.2f} ГБ, свободно ~{free_gb:.2f} ГБ)."
+            msg = f"Память super: уже на {tag} (scratch ~{scratch_gb:.2f} ГБ, свободно ~{free_gb:.2f} ГБ)."
         else:
-            msg = f"Память super: уже на 2.2.0 / GMC (свободно ~{free_gb:.2f} ГБ)."
-        return "ok_220", "OK (2.2.0)", "success", msg
+            msg = f"Память super: уже на {tag} (свободно ~{free_gb:.2f} ГБ)."
+        return "ok_220", badge, "success", msg
 
     if has_scratch and empty_inactive and info.get("free_bytes", 0) < 9_800_000_000:
         msg = (
@@ -1821,7 +1886,7 @@ def worker_unlock_and_install():
         STATE.last_test = {
             "ok": True,
             "connected": True,
-            "serial": STATE.device_serial,
+            "serial": mask_serial(STATE.device_serial),
             "model": "Geely Head Unit",
             "firmware": (STATE.last_test.get("os_info") or "ОС Android") if STATE.last_test else "ОС Android",
             "os_info": (STATE.last_test.get("os_info") or "ОС Android") if STATE.last_test else "ОС Android",
