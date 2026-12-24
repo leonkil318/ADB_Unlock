@@ -1750,6 +1750,9 @@ def worker_unlock_and_install():
         STATE.set_error(title, reason, steps, raw=err_p or out_p)
         return
 
+    # Clear stale remount marker from previous boots/slots so unlock-hu.sh never skips remount on first pass
+    run_adb(["shell", "rm -f /data/local/tmp/gt-unlock.remount"], timeout=5)
+
     # Run loop
     unlocked_ok = False
     is_early_parrot = False
