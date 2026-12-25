@@ -492,14 +492,14 @@ def render_menu(state, classic_mode=False):
                 print_menu_item(f"{C_WHITE}[3]{C_RESET} Перезапустить службу ADB")
         if t.get("eligible_fw2142"):
             print_menu_item(f"{C_CYAN}{C_BOLD}[F] Подготовка флешки с 2.1.4.2 (ссылка + пароль + проверка SHA256){C_RESET}")
-        print_menu_item(f"[S] Звук: {sound_badge}  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
+        print_menu_item(f"[S] Звук: {sound_badge}  |  [D] Диагностика (Только чтение)  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
     elif connected and needs_unlock:
         print_menu_item(f"{C_GREEN}{C_BOLD}[Enter / 1] Завершить настройку автоматически (Снять защиту + Поставить ADB-Toggle){C_RESET}")
         print_menu_item(f"{C_WHITE}[2]{C_RESET} Проверить статус ГУ (Диагностика связи и блокировок)")
         print_menu_item(f"{C_WHITE}[3]{C_RESET} Перезапустить службу ADB / переподключить USB")
         if is_213:
             print_menu_item(f"{C_YELLOW}{C_BOLD}[T] Установить APK через Parrot Trust (для 2.1.3.x){C_RESET}")
-        print_menu_item(f"[S] Звук: {sound_badge}  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
+        print_menu_item(f"[S] Звук: {sound_badge}  |  [D] Диагностика (Только чтение)  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
     elif connected:
         print_menu_item(f"{C_GREEN}{C_BOLD}[Enter / 1] Открыть GeelyTune в браузере (компоненты и помощник ГУ){C_RESET}")
         if is_213:
@@ -508,14 +508,14 @@ def render_menu(state, classic_mode=False):
             print_menu_item(f"{C_CYAN}{C_BOLD}[2] Открыть магазин EX5 Apps (очередь галочками и автоустановка){C_RESET}")
         print_menu_item(f"{C_WHITE}[3]{C_RESET} Проверить статус ГУ (Диагностика связи и блокировок)")
         print_menu_item(f"{C_WHITE}[4]{C_RESET} Перезапустить службу ADB")
-        print_menu_item(f"[S] Звук: {sound_badge}  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
+        print_menu_item(f"[S] Звук: {sound_badge}  |  [D] Диагностика (Только чтение)  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
     else:
         print_menu_item(f"{C_GREEN}{C_BOLD}[1] Делаю впервые — порт закрыт с завода (Перемычка + Сброс + Настройка){C_RESET}")
         print_menu_item(f"{C_YELLOW}{C_BOLD}[2] ADB уже открывал раньше / после дилера — найти USB (Жду кабель){C_RESET}")
         print_menu_item(f"    {C_GRAY}(Проверьте, что в Toggle/ГТ не включён режим «Накопитель/Флешка»){C_RESET}")
         print_menu_item(f"{C_WHITE}[3]{C_RESET} Перезапустить службу ADB и поискать машину снова")
         print_menu_item(f"{C_WHITE}[4]{C_RESET} Открыть магазин EX5 Apps {C_GRAY}(просмотр каталога / подготовка очереди){C_RESET}")
-        print_menu_item(f"[S] Звук: {sound_badge}  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
+        print_menu_item(f"[S] Звук: {sound_badge}  |  [D] Диагностика (Только чтение)  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
 
     print(f"{C_CYAN}└{'─' * (W - 2)}┘{C_RESET}")
 
@@ -1234,5 +1234,103 @@ def render_browser_session_screen(url, site_name, is_geelytune=False):
     box_wrap("2. После завершения работы на сайте ЗАКРОЙТЕ вкладку браузера (или нажмите «Отключиться») и нажмите [2], чтобы вернуться в меню и перехватить ADB.", C_WHITE, C_GRAY)
     box_end(C_GRAY)
     scroll_to_top()
+
+
+def render_diagnostic_menu(state):
+    """Render read-only diagnostic mode menu."""
+    clear_screen()
+    W = get_terminal_width()
+    inner = W - 4
+    print_banner(W)
+    render_diagnostic_card(state)
+
+    title_str = "┌─ РЕЖИМ ДИАГНОСТИКИ (ТОЛЬКО ЧТЕНИЕ — В ГУ НИЧЕГО НЕ ЗАПИСЫВАЕТСЯ) "
+    dash_count = max(2, W - visible_len(title_str) - 1)
+    print(f"{C_GREEN}{title_str}{'─' * dash_count}┐{C_RESET}")
+
+    def item(text):
+        p = pad_box_line(text, inner)
+        print(f"{C_GREEN}│{C_RESET} {p} {C_GREEN}│{C_RESET}")
+
+    item(f"{C_CYAN}{C_BOLD}[1] Собрать обезличенный ZIP-отчёт для чата (GeelyDiag_Anon_*.zip){C_RESET}")
+    item(f"    {C_GRAY}Без ПД: серийник, VIN, XDSN, IMEI, MAC и личные приложения НЕ собираются.{C_RESET}")
+    item(f"{C_WHITE}[2] Инспектор памяти и слоёв (слоты A/B, super, vbmeta, scratch, оверлеи){C_RESET}")
+    item(f"{C_WHITE}[3] Чек-лист готовности к визиту к дилеру (ОД){C_RESET}")
+    item(f"{C_GRAY}[0 / Enter] Назад в главное меню{C_RESET}")
+    print(f"{C_GREEN}└{'─' * (W - 2)}┘{C_RESET}")
+
+
+def render_layers_inspector_view(res, dealer_mode=False):
+    """Render read-only super/vbmeta/scratch inspector or dealer readiness checklist."""
+    clear_screen()
+    W = get_terminal_width()
+    inner = W - 4
+    print_banner(W)
+
+    title = "ЧЕК-ЛИСТ ГОТОВНОСТИ К ДИЛЕРУ (ОД)" if dealer_mode else "ИНСПЕКТОР ПАМЯТИ SUPER, VBMETA И СЛОЁВ (READ-ONLY)"
+    print(f"{C_CYAN}┌─ {title} {'─' * max(2, W - len(title) - 5)}┐{C_RESET}")
+
+    def row(text):
+        p = pad_box_line(text, inner)
+        print(f"{C_CYAN}│{C_RESET} {p} {C_CYAN}│{C_RESET}")
+
+    if not res.get("ok"):
+        row(f"{C_RED}[!] {res.get('error', 'Ошибка чтения')}{C_RESET}")
+        print(f"{C_CYAN}└{'─' * (W - 2)}┘{C_RESET}")
+        return
+
+    b = res.get("bootctl", {})
+    s_a_ok = "да" if b.get("s0") == "0" else ("нет" if b.get("s0") else "?")
+    b_a_ok = "да" if b.get("b0") == "0" else ("нет" if b.get("b0") else "?")
+    s_b_ok = "да" if b.get("s1") == "0" else ("нет" if b.get("s1") else "?")
+    b_b_ok = "да" if b.get("b1") == "0" else ("нет" if b.get("b1") else "?")
+
+    ver_c = C_GREEN if res.get("veritymode") != "enforcing" else C_YELLOW
+    sel_c = C_GREEN if (res.get("selinux") or "").lower() == "permissive" else C_RED
+
+    act_s = res.get("slot_suffix") or "?"
+    oth_s = res.get("other_slot") or "?"
+    act_fw = res.get("active_fw_human") or res.get("incremental") or "?"
+    oth_fw = res.get("other_fw_human") or "?"
+    row(f"Активная версия:  Слот {C_WHITE}{act_s}{C_RESET} — {C_CYAN}{act_fw}{C_RESET}   |   Предыдущая (слот {oth_s}): {C_WHITE}{oth_fw}{C_RESET}")
+    row(f"Защита системы:   veritymode: {ver_c}{res.get('veritymode') or '?'}{C_RESET}   |   SELinux: {sel_c}{res.get('selinux') or '?'}{C_RESET}")
+    if res.get("root_ok"):
+        row(f"bootctl: Слот A (boot={b_a_ok}, ok={s_a_ok})  |  Слот B (boot={b_b_ok}, ok={s_b_ok})  |  OTA merge: {b.get('merge') or '?'}")
+        row(f"vbmeta_a: {res['vbmeta_a']['text']}   |   vbmeta_b: {res['vbmeta_b']['text']}")
+        print(f"{C_CYAN}├{'─' * (W - 2)}┤{C_RESET}")
+        if res.get("has_super"):
+            row(f"Разметка super ({res['super_gb']:.2f} GiB): Слот A={res['slot_a_gb']:.2f}G  |  Слот B={res['slot_b_gb']:.2f}G  |  scratch={res['scratch_gb']:.2f}G  |  свободно={res['free_gb']:.2f}G")
+        else:
+            row(f"{C_YELLOW}Разметка super: нет данных lpdump{C_RESET}")
+        mnt_txt = f"{C_GREEN}СМОНТИРОВАН{C_RESET}" if res.get("scratch_mounted") else f"{C_YELLOW}НЕ СМОНТИРОВАН{C_RESET}"
+        row(f"Состояние /mnt/scratch: {mnt_txt}   |   Нижняя панель: {'ДА' if res.get('has_panel') else 'нет'}   |   Медиамост GMB: {'ДА' if res.get('has_gmb') else 'нет'}")
+        if res.get("overlay_inc") or res.get("panel_from"):
+            row(f"Оверлей build.prop: {res.get('overlay_inc') or '-'}   |   Панель собрана под: {res.get('panel_from') or '-'}")
+        if res.get("old_dirs"):
+            row(f"Архивы old-* в scratch: {', '.join(res['old_dirs'][:3])}")
+    else:
+        row(f"{C_YELLOW}[!] Нет прав adb root — разделы super/vbmeta/scratch недоступны.{C_RESET}")
+
+    if dealer_mode:
+        print(f"{C_CYAN}├{'─' * (W - 2)}┤{C_RESET}")
+        row(f"{C_WHITE}{C_BOLD}Чек-лист перед поездкой к дилеру (ОД):{C_RESET}")
+        row(f"  {C_GREEN}[+]{C_RESET} ADB сейчас активен (перед визитом проверьте флешкой с музыкой — не должна определяться).")
+        if res.get("has_panel") or res.get("has_gmb"):
+            row(f"  {C_RED}[X]{C_RESET} В scratch остались компоненты GeelyTune (Панель/GMB) — удалите их в ГТ перед ОД!")
+        else:
+            row(f"  {C_GREEN}[+]{C_RESET} Компоненты GeelyTune (Панель/GMB) в scratch не обнаружены.")
+        if res.get("scratch_gb", 0) > 4.0:
+            row(f"  {C_RED}[X]{C_RESET} Крупный scratch ({res['scratch_gb']:.2f} GiB) — Клуб 93%: обнова 2.2.0 у ОД не влезет в super!")
+        elif res.get("has_super") and res.get("slot_b_gb", 0) <= 0.01:
+            row(f"  {C_YELLOW}[!]{C_RESET} Слот B пустой (0 ГБ) — не делайте remount и не ставьте Панель/GMB до обновления у ОД!")
+        elif res.get("has_super"):
+            row(f"  {C_GREEN}[+]{C_RESET} Разметка super в норме (scratch {res['scratch_gb']:.2f} GiB) — места под обновление 2.2.0 хватает.")
+    elif res.get("warnings"):
+        print(f"{C_CYAN}├{'─' * (W - 2)}┤{C_RESET}")
+        for w in res["warnings"]:
+            row(f"{C_YELLOW}[!] {w}{C_RESET}")
+
+    print(f"{C_CYAN}└{'─' * (W - 2)}┘{C_RESET}")
+
 
 

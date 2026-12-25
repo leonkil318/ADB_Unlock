@@ -28,7 +28,9 @@ from engine import (
     worker_catch_factory_reset,
     worker_reboot_and_verify,
     worker_unlock_and_install,
-    worker_install_via_parrot_trust
+    worker_install_via_parrot_trust,
+    inspect_layers_readonly,
+    collect_readonly_diag_zip,
 )
 
 from tui import (
@@ -46,6 +48,8 @@ from tui import (
     render_author_disclaimer,
     render_exit_screen,
     render_browser_session_screen,
+    render_diagnostic_menu,
+    render_layers_inspector_view,
     C_RESET,
     C_BOLD,
     C_CYAN,
@@ -654,6 +658,11 @@ def main():
     locate_or_download_adb()
     check_devices()
 
+    if "--diag" in sys.argv:
+        run_diagnostic_mode()
+        render_exit_screen(seconds=2)
+        return
+
     # Automatic quick test on startup if device is visible
     if STATE.device_state == "connected":
         test_adb_connection()
@@ -710,6 +719,10 @@ def main():
         if clow in ["t", "е", "trust"] and connected and is_213 and not is_virgin:
             play_sound("step")
             run_parrot_trust_wizard()
+            continue
+        elif clow in ["d", "в", "diag"]:
+            play_sound("step")
+            run_diagnostic_mode()
             continue
         elif clow in ["f", "а"] and connected and is_virgin and elig_fw:
             play_sound("step")
@@ -806,6 +819,28 @@ def main():
             else:
                 time.sleep(0.2)
 
+
+
+def run_diagnostic_mode():
+    """Interactive read-only diagnostic mode ([D] / --diag)."""
+    while True:
+        render_diagnostic_menu(STATE)
+        ch = safe_input(f"\n{C_GREEN}{C_BOLD}Выберите действие диагностики [1-3, 0/Enter - Назад] > {C_RESET}", default="").strip().lower()
+        if ch in ["", "0", "q", "exit"]:
+            return
+        elif ch == "1":
+            play_sound("step")
+            run_interactive_task(STATE, collect_readonly_diag_zip, "Сбор обезличенного ZIP-отчёта (Только чтение)")
+        elif ch == "2":
+            play_sound("step")
+            res = inspect_layers_readonly()
+            render_layers_inspector_view(res, dealer_mode=False)
+            safe_input(f"\n{C_CYAN}Нажмите Enter для возврата в диагностику...{C_RESET}")
+        elif ch == "3":
+            play_sound("step")
+            res = inspect_layers_readonly()
+            render_layers_inspector_view(res, dealer_mode=True)
+            safe_input(f"\n{C_CYAN}Нажмите Enter для возврата в диагностику...{C_RESET}")
 
 
 if __name__ == "__main__":

@@ -2257,3 +2257,341 @@ def worker_install_via_parrot_trust(apk_path, app_name=None):
         title, reason, steps = humanize_adb_error((out_inst or "") + " " + (err_inst or ""), context=f"Не удалось установить {base_apk}")
         STATE.set_error(title, reason, steps, raw=(out_inst or "") + " " + (err_inst or ""))
 
+
+# ==============================================================================
+# READ-ONLY DIAGNOSTIC MODE (ZERO CHANGES ON HU, WHITELIST PRIVACY)
+# ==============================================================================
+
+def _read_vbmeta_flags_ro(slot):
+    """Read AVB0 header byte 123 from /dev/block/by-name/vbmeta_<slot> (read-only)."""
+    import base64
+    cmd = f"dd if=/dev/block/by-name/vbmeta_{slot} bs=128 count=1 2>/dev/null | base64"
+    rc, out, _ = run_adb(["shell", cmd], timeout=5)
+    if rc != 0 or not (out or "").strip():
+        return {"ok": False, "text": "нет данных"}
+    try:
+        raw = base64.b64decode("".join(out.split()))
+        if len(raw) < 124 or raw[:4] != b"AVB0":
+            return {"ok": False, "text": "не AVB0"}
+        flags = raw[123]
+        ht = flags & 1
+        vd = (flags >> 1) & 1
+        return {
+            "ok": True,
+            "flags": flags,
+            "hashtree_disabled": ht,
+            "verification_disabled": vd,
+            "text": f"0x{flags:02X} (HT_DIS={ht}, VER_DIS={vd})",
+        }
+    except Exception:
+        return {"ok": False, "text": "ошибка разбора"}
+
+
+def format_fw_human(inc_str):
+    """Return human-readable firmware label like '263924 (2.2.0)'."""
+    s = (inc_str or "").strip()
+    if not s:
+        return "неизвестно"
+    known = {
+        "263924": "2.2.0",
+        "262654": "2.1.4.2",
+        "262042": "2.1.4.x",
+        "260922": "2.1.3.4",
+        "260317": "2.1.3.x",
+    }
+    if s in known:
+        return f"{s} ({known[s]})"
+    digits = re.sub(r"\D+", "", s)
+    if digits:
+        val = int(digits)
+        if val > 263924:
+            return f"{s} (новее 2.2.0)"
+        if val > 262654:
+            return f"{s} (~2.1.4.5+)"
+        if val < 262654:
+            return f"{s} (~2.1.3 / ранняя)"
+    return s
+
+
+def inspect_layers_readonly():
+    """Read-only inspection of A/B slots, vbmeta, super/scratch and GeelyTune overlays."""
+    check_devices()
+    if STATE.device_state != "connected":
+        return {"ok": False, "error": "ГУ не подключено по ADB. Подключите кабель или включите ADB в Toggle."}
+
+    root_ok = ensure_root(timeout=6)
+    _, props_out, _ = run_adb(
+        [
+            "shell",
+            "echo slot=$(getprop ro.boot.slot_suffix); "
+            "echo verity=$(getprop ro.boot.veritymode); "
+            "echo inc=$(getprop ro.build.version.incremental); "
+            "echo app_verify=$(getprop ro.vendor.ecarx.app_verify); "
+            "echo selinux=$(getenforce 2>/dev/null); "
+            "echo build_type=$(getprop ro.build.type)",
+        ],
+        timeout=5,
+    )
+    pm = {}
+    for ln in (props_out or "").splitlines():
+        if "=" in ln:
+            k, v = ln.split("=", 1)
+            pm[k.strip()] = v.strip()
+
+    bctl = {}
+    vb_a = {"ok": False, "text": "нет root"}
+    vb_b = {"ok": False, "text": "нет root"}
+    sup = {"has_data": False}
+    scratch_mounted = False
+    scr_txt = ""
+    other_sfx = "_b" if pm.get("slot") == "_a" else ("_a" if pm.get("slot") == "_b" else "")
+    other_inc = ""
+
+    if root_ok:
+        _, bctl_out, _ = run_adb(
+            [
+                "shell",
+                "echo cur=$(bootctl get-current-slot 2>/dev/null); "
+                "bootctl is-slot-bootable 0 >/dev/null 2>&1; echo b0=$?; "
+                "bootctl is-slot-marked-successful 0 >/dev/null 2>&1; echo s0=$?; "
+                "bootctl is-slot-bootable 1 >/dev/null 2>&1; echo b1=$?; "
+                "bootctl is-slot-marked-successful 1 >/dev/null 2>&1; echo s1=$?; "
+                "echo merge=$(bootctl get-snapshot-merge-status 2>/dev/null)",
+            ],
+            timeout=5,
+        )
+        for ln in (bctl_out or "").splitlines():
+            if "=" in ln:
+                k, v = ln.split("=", 1)
+                bctl[k.strip()] = v.strip()
+
+        vb_a = _read_vbmeta_flags_ro("a")
+        vb_b = _read_vbmeta_flags_ro("b")
+        _, lp_out, _ = run_adb(["shell", "lpdump 2>/dev/null"], timeout=8)
+        sup = analyze_super_layout(lp_out)
+
+        if other_sfx:
+            other_bytes = sup.get("slot_b_bytes", 0) if other_sfx == "_b" else sup.get("slot_a_bytes", 0)
+            if other_bytes > 0:
+                _, odm_out, _ = run_adb(
+                    ["shell", f"dd if=/dev/block/mapper/odm{other_sfx} bs=1M count=16 2>/dev/null | strings | grep -m1 ro.odm.build.id"],
+                    timeout=8,
+                )
+                m_odm = re.search(r"ro\.odm\.build\.id=([^\r\n]+)", odm_out or "")
+                if m_odm:
+                    other_inc = m_odm.group(1).strip().split(".")[-1]
+
+        rc_mnt, _, _ = run_adb(["shell", "mount | grep -q ' on /mnt/scratch '"], timeout=4)
+        scratch_mounted = (rc_mnt == 0)
+
+        _, scr_txt, _ = run_adb(
+            [
+                "shell",
+                "ls -la /mnt/scratch 2>/dev/null; "
+                "echo '===OVERLAY==='; "
+                "find /mnt/scratch/overlay -maxdepth 5 2>/dev/null; "
+                "echo '===OLD==='; "
+                "du -sh /mnt/scratch/old-* 2>/dev/null; "
+                "echo '===PROP==='; "
+                "grep -E 'ro\\.build\\.version\\.incremental|ro\\.vendor\\.ecarx\\.app_verify' /mnt/scratch/overlay/product/upper/build.prop 2>/dev/null; "
+                "echo '===PANEL==='; "
+                "unzip -p /mnt/scratch/overlay/system/upper/priv-app/AutoSystemUIPlugin/AutoSystemUIPlugin.apk assets/geelytune-build.txt 2>/dev/null",
+            ],
+            timeout=6,
+        )
+        scr_txt = scr_txt or ""
+
+    has_panel = "AutoSystemUIPlugin" in scr_txt
+    has_gmb = "GeelyMediaBridge" in scr_txt
+    old_dirs = [ln.strip() for ln in scr_txt.splitlines() if "old-" in ln and not ln.startswith("===")]
+
+    overlay_inc = ""
+    m_oinc = re.search(r"ro\.build\.version\.incremental\s*=\s*([^\r\n]+)", scr_txt)
+    if m_oinc:
+        overlay_inc = m_oinc.group(1).strip()
+
+    panel_from = ""
+    m_pf = re.search(r"(?m)^from\s*=\s*([^\r\n]+)", scr_txt)
+    if m_pf:
+        panel_from = m_pf.group(1).strip()
+
+    warnings = []
+    if not root_ok:
+        warnings.append("Нет прав adb root — разделы super/vbmeta/scratch недоступны для чтения.")
+    if sup.get("scratch_bytes", 0) > 4 * (1024 ** 3):
+        warnings.append("КРУПНЫЙ scratch (>4 ГБ) — Клуб 93%: обнова 2.2.0 у дилера не влезет в super!")
+    if root_ok and (not scratch_mounted) and sup.get("has_scratch"):
+        warnings.append("scratch есть в super, но сейчас НЕ смонтирован (слот без remount).")
+    if pm.get("verity") == "enforcing" and (has_panel or has_gmb):
+        warnings.append("dm-verity enforcing при наличии оверлеев в scratch.")
+    cur_inc = pm.get("inc", "")
+    if overlay_inc and cur_inc and overlay_inc != cur_inc:
+        warnings.append(f"КОНФЛИКТ: в scratch/product/build.prop сборка {overlay_inc}, а текущий слот {cur_inc}!")
+    if panel_from:
+        if cur_inc == "263924" and "RC11" not in panel_from and "4865" not in panel_from:
+            warnings.append(f"КОНФЛИКТ ПАНЕЛИ: в scratch панель от другой основы ({panel_from}), а слот 263924!")
+        elif cur_inc == "262654" and "RC9" not in panel_from and "4233" not in panel_from:
+            warnings.append(f"КОНФЛИКТ ПАНЕЛИ: в scratch панель от другой основы ({panel_from}), а слот 262654!")
+    if old_dirs:
+        warnings.append(f"В scratch есть архивные слои old-*: {len(old_dirs)} шт.")
+
+    gb = 1024 ** 3
+    other_bytes = sup.get("slot_b_bytes", 0) if other_sfx == "_b" else sup.get("slot_a_bytes", 0)
+    if not root_ok:
+        other_human = "нет root"
+    elif sup.get("has_data") and other_bytes <= 0:
+        other_human = "пусто (с завода не обновлялась)"
+    elif other_inc:
+        other_human = format_fw_human(other_inc)
+    else:
+        other_human = "не определена"
+
+    res = {
+        "ok": True,
+        "root_ok": root_ok,
+        "slot_suffix": pm.get("slot", ""),
+        "other_slot": other_sfx,
+        "incremental": cur_inc,
+        "active_fw_human": format_fw_human(cur_inc),
+        "other_inc": other_inc,
+        "other_fw_human": other_human,
+        "veritymode": pm.get("verity", ""),
+        "selinux": pm.get("selinux", ""),
+        "build_type": pm.get("build_type", ""),
+        "app_verify": pm.get("app_verify", "") or "(нет)",
+        "bootctl": bctl,
+        "vbmeta_a": vb_a,
+        "vbmeta_b": vb_b,
+        "super_gb": sup.get("super_bytes", 0) / gb,
+        "slot_a_gb": sup.get("slot_a_bytes", 0) / gb,
+        "slot_b_gb": sup.get("slot_b_bytes", 0) / gb,
+        "scratch_gb": sup.get("scratch_bytes", 0) / gb,
+        "free_gb": sup.get("free_bytes", 0) / gb,
+        "has_super": bool(sup.get("has_data")),
+        "has_scratch": bool(sup.get("has_scratch")),
+        "scratch_mounted": scratch_mounted,
+        "has_panel": has_panel,
+        "has_gmb": has_gmb,
+        "overlay_inc": overlay_inc,
+        "panel_from": panel_from,
+        "old_dirs": old_dirs,
+        "warnings": warnings,
+    }
+    STATE.last_layers = res
+    return res
+
+
+def collect_readonly_diag_zip():
+    """Collect an anonymized read-only diagnostic ZIP (whitelist, zero PII) into diag_reports/."""
+    import zipfile
+    import shutil
+    from datetime import datetime
+
+    STATE.log("🔍 Проверка подключения ГУ по ADB...", "cmd")
+    check_devices()
+    if STATE.device_state != "connected":
+        STATE.set_error(
+            "ГУ не подключено по ADB",
+            "Диагностика только читает данные с уже открытого ADB.",
+            [
+                "Проверьте, что в ADB-Toggle/GeelyTune включён режим «ADB / Отладка», а не «Флешка».",
+                "Закройте вкладку GeelyTune / магазина в браузере (она перехватывает USB).",
+                "Проверьте кабель USB-A <-> USB-A и подтвердите отладку на экране авто.",
+            ],
+        )
+        return None
+
+    root_ok = ensure_root(timeout=6)
+    STATE.log(f"🔐 Режим чтения: {'adb root' if root_ok else 'user (без root — часть разделов недоступна)'}", "info")
+
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    out_root = os.path.join(BASE_DIR, "diag_reports")
+    os.makedirs(out_root, exist_ok=True)
+    workdir = os.path.join(out_root, f"GeelyDiag_Anon_{ts}")
+    os.makedirs(workdir, exist_ok=True)
+    report_path = os.path.join(workdir, "report.txt")
+    zip_path = os.path.join(out_root, f"GeelyDiag_Anon_{ts}.zip")
+
+    sections = [
+        ("GEELY EX5 ANONYMIZED READ-ONLY DIAGNOSTIC REPORT (GeelyUnlock built-in)",
+         "echo Privacy: ZERO-PII WHITELIST (no serial/XDSN/VIN/users/apps)"),
+        ("[1] ADB DEVICE (REDACTED) AND UID",
+         "echo device_serial=REDACTED; echo uid=$(id -u)"),
+        ("[2] FIRMWARE, SLOT, VERITY AND PARROT PROPS (WHITELIST)",
+         "for k in ro.build.display.id ro.build.version.incremental ro.build.version.release ro.build.type "
+         "ro.debuggable ro.build.date ro.build.fingerprint ro.product.model ro.product.device ro.product.brand "
+         "ro.product.manufacturer ro.hardware ro.boot.hardware ro.boot.slot_suffix ro.boot.veritymode "
+         "ro.boot.verifiedbootstate ro.boot.flash.locked ro.boot.dynamic_partitions ro.vendor.ecarx.app_verify "
+         "persist.sys.usb.config sys.usb.config service.adb.root; do "
+         "v=$(getprop $k 2>/dev/null); [ -n \"$v\" ] && echo \"[$k]: [$v]\"; done; "
+         "echo selinux=$(getenforce 2>/dev/null); "
+         "grep '^ro\\.vendor\\.ecarx\\.app_verify=' /product/build.prop 2>/dev/null || echo 'no app_verify in /product/build.prop'"),
+        ("[3] PARROT, INSTALL VERIFIER, ADB-TOGGLE, GMC AND USER IDS",
+         "ls -1 /system/etc/security/parrot 2>/dev/null || echo 'no /system/etc/security/parrot'; "
+         "ls -1 /mnt/scratch/overlay/system/upper/etc/security/parrot 2>/dev/null || echo 'no parrot overlay dir'; "
+         "echo '[user-ids]'; pm list users 2>/dev/null | sed -n 's/.*UserInfo{\\([0-9]*\\):.*/user:\\1/p'; "
+         "echo '[verifier]'; pm list packages -e 2>/dev/null | grep -qx 'package:com.ecarx.xsfinstallverifier' && echo 'verifier_active=yes' || echo 'verifier_active=no'; "
+         "pm list packages -d 2>/dev/null | grep -qx 'package:com.ecarx.xsfinstallverifier' && echo 'verifier_disabled_list=yes' || echo 'verifier_disabled_list=no'; "
+         "echo '[adb-toggle]'; pm list packages --user 10 2>/dev/null | grep -iE 'adbtoggle|adb\\.toggle|adb_toggle' || echo 'no_toggle_user10'; "
+         "echo '[gmc]'; pm list packages --user 10 2>/dev/null | grep -iE 'logstas|dayslar|com\\.gmc\\.'; "
+         "echo '[global-settings]'; for s in package_verifier_enable verifier_verify_adb_installs adb_enabled development_settings_enabled; do echo $s=$(settings get global $s 2>/dev/null); done"),
+        ("[4] PARTITIONS, MAPPER, BLOCKDEV AND DF",
+         "ls -la /dev/block/mapper/ 2>/dev/null; echo ''; cat /proc/partitions 2>/dev/null; echo ''; "
+         "echo super_bytes=$(blockdev --getsize64 /dev/block/by-name/super 2>/dev/null); "
+         "echo scratch_bytes=$(blockdev --getsize64 /dev/block/mapper/scratch 2>/dev/null); echo ''; df -h"),
+        ("[5] OVERLAY, SCRATCH MOUNTS AND TMP MARKERS",
+         "grep -E 'overlay|scratch|/product|/vendor|/system|/odm|/maps|/ota_' /proc/mounts 2>/dev/null; echo ''; "
+         "ls -1 /data/local/tmp/gt-* 2>/dev/null || echo 'no gt-* markers in /data/local/tmp'"),
+        ("[6] /mnt/scratch CONTENTS (READ-ONLY)",
+         "ls -la /mnt/scratch 2>/dev/null || echo '/mnt/scratch not mounted'; "
+         "du -sh /mnt/scratch/* /mnt/scratch/overlay/* /mnt/scratch/old-* 2>/dev/null; "
+         "find /mnt/scratch/overlay -maxdepth 4 2>/dev/null"),
+        ("[7] LPDUMP (SUPER AND SLOTS A/B)",
+         "lpdump 2>&1"),
+        ("[8] DMESG (FILTERED: FS_MGR / OVERLAY / SCRATCH / VERITY / LIBLP)",
+         "dmesg 2>/dev/null | grep -iE 'fs_mgr|overlay|scratch|verity|liblp|Not enough free space|kInstallDeviceOpenError' "
+         "| grep -viE 'mac|serial|uuid|imei|vin|xdsn' | tail -n 150"),
+        ("[9] OTA PREFS AND UPDATE_ENGINE ERROR SUMMARY (NO BOOT-ID)",
+         "for k in previous-version delta-update-failures resumed-update-failures total-bytes-downloaded; do "
+         "f=/data/misc/update_engine/prefs/$k; test -f $f && echo $k=$(cat $f 2>/dev/null); done 2>/dev/null; "
+         "for f in /data/misc/update_engine_log/*; do test -f $f && grep -iE "
+         "'ErrorCode|Not enough free space|kInstallDeviceOpenError|kSuccess|vendor_b|system_b|vendor_a|system_a|0 bytes|bytes data|time_to_reboot' "
+         "$f 2>/dev/null; done | tail -n 120"),
+    ]
+
+    lines = []
+    total = len(sections)
+    for idx, (title, cmd) in enumerate(sections, 1):
+        STATE.log(f"[{idx}/{total}] Сбор секции: {title}...", "cmd")
+        _, out, err = run_adb(["shell", cmd], timeout=12)
+        if idx == 1:
+            lines.append("=" * 60)
+            lines.append(title)
+            lines.append((out or "").strip())
+            lines.append("=" * 60)
+            lines.append("")
+        else:
+            lines.append(f"--- {title} ---")
+            body = (out or err or "").strip()
+            lines.append(body if body else "(пусто / нет доступа)")
+            lines.append("")
+
+    with open(report_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines))
+
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.write(report_path, arcname="report.txt")
+
+    shutil.rmtree(workdir, ignore_errors=True)
+    play_sound("success")
+    STATE.log(f"✅ Обезличенный отчёт сохранён: {zip_path}", "success")
+    STATE.set_status("success", f"Отчёт готов: {os.path.basename(zip_path)}")
+
+    if sys.platform == "win32":
+        try:
+            subprocess.Popen(["explorer", "/select,", zip_path])
+        except Exception:
+            pass
+    return zip_path
+
+
