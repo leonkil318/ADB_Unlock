@@ -720,7 +720,7 @@ def main():
             play_sound("step")
             run_parrot_trust_wizard()
             continue
-        elif clow in ["d", "в", "diag"]:
+        elif clow in ["d", "в", "diag"] and connected:
             play_sound("step")
             run_diagnostic_mode()
             continue

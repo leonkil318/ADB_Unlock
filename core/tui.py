@@ -515,7 +515,7 @@ def render_menu(state, classic_mode=False):
         print_menu_item(f"    {C_GRAY}(Проверьте, что в Toggle/ГТ не включён режим «Накопитель/Флешка»){C_RESET}")
         print_menu_item(f"{C_WHITE}[3]{C_RESET} Перезапустить службу ADB и поискать машину снова")
         print_menu_item(f"{C_WHITE}[4]{C_RESET} Открыть магазин EX5 Apps {C_GRAY}(просмотр каталога / подготовка очереди){C_RESET}")
-        print_menu_item(f"[S] Звук: {sound_badge}  |  [D] Диагностика (Только чтение)  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
+        print_menu_item(f"[S] Звук: {sound_badge}  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
 
     print(f"{C_CYAN}└{'─' * (W - 2)}┘{C_RESET}")
 
