@@ -693,9 +693,9 @@ def main():
                 prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune без панели/GMB) или выберите [2, 3, {f_opt}S, ?, 0] > {C_RESET}"
         elif connected and needs_unlock:
             if is_213:
-                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (доделать всё автоматически) или выберите [2-4, T, S, ?, 0] > {C_RESET}"
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (доделать всё автоматически) или выберите [2, 3, T, S, ?, 0] > {C_RESET}"
             else:
-                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (доделать всё автоматически) или выберите [2-5, S, ?, 0] > {C_RESET}"
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (доделать всё автоматически) или выберите [2, 3, S, ?, 0] > {C_RESET}"
         elif connected:
             if is_213:
                 prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune) или выберите [2 - Parrot Trust, 3, 4, S, ?, 0] > {C_RESET}"
@@ -765,7 +765,6 @@ def main():
                     else:
                         time.sleep(0.2)
         elif connected and needs_unlock:
-            is_213 = (lt.get("parrot_status_desc") == "hardcoded")
             if choice in ["", "1"]:
                 play_sound("step"); run_quick_unlock(auto_confirm=True)
             elif choice == "2":
@@ -774,10 +773,6 @@ def main():
             elif choice in ["3", "6"]:
                 play_sound("step")
                 run_interactive_task(STATE, lambda: reclaim_adb_connection(retries=2, delay=0.7, force_usb_reset=True), "Перезапуск службы ADB")
-            elif choice == "4":
-                handle_browser_session("https://geelytune.github.io", "GeelyTune (компоненты и помощник ГУ)", is_geelytune=True)
-            elif choice == "5" and not is_213:
-                handle_ex5apps_proxy_session()
             else:
                 time.sleep(0.2)
         elif connected:

@@ -497,11 +497,8 @@ def render_menu(state, classic_mode=False):
         print_menu_item(f"{C_GREEN}{C_BOLD}[Enter / 1] Завершить настройку автоматически (Снять защиту + Поставить ADB-Toggle){C_RESET}")
         print_menu_item(f"{C_WHITE}[2]{C_RESET} Проверить статус ГУ (Диагностика связи и блокировок)")
         print_menu_item(f"{C_WHITE}[3]{C_RESET} Перезапустить службу ADB / переподключить USB")
-        print_menu_item(f"{C_WHITE}[4]{C_RESET} Открыть GeelyTune в браузере {C_GRAY}(сначала сама снимет защиту){C_RESET}")
         if is_213:
             print_menu_item(f"{C_YELLOW}{C_BOLD}[T] Установить APK через Parrot Trust (для 2.1.3.x){C_RESET}")
-        else:
-            print_menu_item(f"{C_WHITE}[5]{C_RESET} Открыть магазин EX5 Apps {C_GRAY}(сначала сама снимет защиту){C_RESET}")
         print_menu_item(f"[S] Звук: {sound_badge}  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
     elif connected:
         print_menu_item(f"{C_GREEN}{C_BOLD}[Enter / 1] Открыть GeelyTune в браузере (компоненты и помощник ГУ){C_RESET}")
