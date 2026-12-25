@@ -1131,7 +1131,16 @@ def test_adb_connection():
 
     build_id = (fw_build.strip() or fw_inc.strip())
     android_ver = android_rel.strip()
-    model_info = model.strip() or "Штатное ГУ Geely"
+    dev_clean = (product_device or "").strip()
+    if "p145_eu" in dev_clean:
+        dev_tag = " (p145_eu • EM-i/X80)"
+    elif "e245_eu" in dev_clean:
+        dev_tag = " (e245_eu • EV)"
+    elif dev_clean:
+        dev_tag = f" ({dev_clean})"
+    else:
+        dev_tag = ""
+    model_info = (model.strip() or "Штатное ГУ Geely") + dev_tag
 
     if android_ver and build_id:
         os_info = f"Android {android_ver} ({build_id})"
