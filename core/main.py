@@ -825,7 +825,7 @@ def run_diagnostic_mode():
     """Interactive read-only diagnostic mode ([D] / --diag)."""
     while True:
         render_diagnostic_menu(STATE)
-        ch = safe_input(f"\n{C_GREEN}{C_BOLD}Выберите действие диагностики [1-3, 0/Enter - Назад] > {C_RESET}", default="").strip().lower()
+        ch = safe_input(f"\n{C_GREEN}{C_BOLD}Выберите действие диагностики [1-2, 0/Enter - Назад] > {C_RESET}", default="").strip().lower()
         if ch in ["", "0", "q", "exit"]:
             return
         elif ch == "1":
@@ -834,12 +834,7 @@ def run_diagnostic_mode():
         elif ch == "2":
             play_sound("step")
             res = inspect_layers_readonly()
-            render_layers_inspector_view(res, dealer_mode=False)
-            safe_input(f"\n{C_CYAN}Нажмите Enter для возврата в диагностику...{C_RESET}")
-        elif ch == "3":
-            play_sound("step")
-            res = inspect_layers_readonly()
-            render_layers_inspector_view(res, dealer_mode=True)
+            render_layers_inspector_view(res)
             safe_input(f"\n{C_CYAN}Нажмите Enter для возврата в диагностику...{C_RESET}")
 
 

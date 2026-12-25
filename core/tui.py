@@ -1254,20 +1254,19 @@ def render_diagnostic_menu(state):
 
     item(f"{C_CYAN}{C_BOLD}[1] Собрать обезличенный ZIP-отчёт для чата (GeelyDiag_Anon_*.zip){C_RESET}")
     item(f"    {C_GRAY}Без ПД: серийник, VIN, XDSN, IMEI, MAC и личные приложения НЕ собираются.{C_RESET}")
-    item(f"{C_WHITE}[2] Инспектор памяти и слоёв (слоты A/B, super, vbmeta, scratch, оверлеи){C_RESET}")
-    item(f"{C_WHITE}[3] Чек-лист готовности к визиту к дилеру (ОД){C_RESET}")
+    item(f"{C_WHITE}[2] Инспектор системы и готовности к дилеру (слоты, память, чек-лист ОД){C_RESET}")
     item(f"{C_GRAY}[0 / Enter] Назад в главное меню{C_RESET}")
     print(f"{C_GREEN}└{'─' * (W - 2)}┘{C_RESET}")
 
 
-def render_layers_inspector_view(res, dealer_mode=False):
-    """Render read-only super/vbmeta/scratch inspector or dealer readiness checklist."""
+def render_layers_inspector_view(res):
+    """Render read-only super/vbmeta/scratch inspector + dealer readiness checklist."""
     clear_screen()
     W = get_terminal_width()
     inner = W - 4
     print_banner(W)
 
-    title = "ЧЕК-ЛИСТ ГОТОВНОСТИ К ДИЛЕРУ (ОД)" if dealer_mode else "ИНСПЕКТОР ПАМЯТИ SUPER, VBMETA И СЛОЁВ (READ-ONLY)"
+    title = "ИНСПЕКТОР СИСТЕМЫ И ГОТОВНОСТИ К ДИЛЕРУ (READ-ONLY)"
     print(f"{C_CYAN}┌─ {title} {'─' * max(2, W - len(title) - 5)}┐{C_RESET}")
 
     def row(text):
@@ -1311,24 +1310,24 @@ def render_layers_inspector_view(res, dealer_mode=False):
     else:
         row(f"{C_YELLOW}[!] Нет прав adb root — разделы super/vbmeta/scratch недоступны.{C_RESET}")
 
-    if dealer_mode:
-        print(f"{C_CYAN}├{'─' * (W - 2)}┤{C_RESET}")
-        row(f"{C_WHITE}{C_BOLD}Чек-лист перед поездкой к дилеру (ОД):{C_RESET}")
-        row(f"  {C_GREEN}[+]{C_RESET} ADB сейчас активен (перед визитом проверьте флешкой с музыкой — не должна определяться).")
-        if res.get("has_panel") or res.get("has_gmb"):
-            row(f"  {C_RED}[X]{C_RESET} В scratch остались компоненты GeelyTune (Панель/GMB) — удалите их в ГТ перед ОД!")
-        else:
-            row(f"  {C_GREEN}[+]{C_RESET} Компоненты GeelyTune (Панель/GMB) в scratch не обнаружены.")
-        if res.get("scratch_gb", 0) > 4.0:
-            row(f"  {C_RED}[X]{C_RESET} Крупный scratch ({res['scratch_gb']:.2f} GiB) — Клуб 93%: обнова 2.2.0 у ОД не влезет в super!")
-        elif res.get("has_super") and res.get("slot_b_gb", 0) <= 0.01:
-            row(f"  {C_YELLOW}[!]{C_RESET} Слот B пустой (0 ГБ) — не делайте remount и не ставьте Панель/GMB до обновления у ОД!")
-        elif res.get("has_super"):
-            row(f"  {C_GREEN}[+]{C_RESET} Разметка super в норме (scratch {res['scratch_gb']:.2f} GiB) — места под обновление 2.2.0 хватает.")
-    elif res.get("warnings"):
+    if res.get("warnings"):
         print(f"{C_CYAN}├{'─' * (W - 2)}┤{C_RESET}")
         for w in res["warnings"]:
             row(f"{C_YELLOW}[!] {w}{C_RESET}")
+
+    print(f"{C_CYAN}├{'─' * (W - 2)}┤{C_RESET}")
+    row(f"{C_WHITE}{C_BOLD}Чек-лист перед поездкой к дилеру (ОД):{C_RESET}")
+    row(f"  {C_GREEN}[+]{C_RESET} ADB сейчас активен (перед визитом проверьте флешкой с музыкой — не должна определяться).")
+    if res.get("has_panel") or res.get("has_gmb"):
+        row(f"  {C_RED}[X]{C_RESET} В scratch остались компоненты GeelyTune (Панель/GMB) — удалите их в ГТ перед ОД!")
+    else:
+        row(f"  {C_GREEN}[+]{C_RESET} Компоненты GeelyTune (Панель/GMB) в scratch не обнаружены.")
+    if res.get("scratch_gb", 0) > 4.0:
+        row(f"  {C_RED}[X]{C_RESET} Крупный scratch ({res['scratch_gb']:.2f} GiB) — Клуб 93%: обнова 2.2.0 у ОД не влезет в super!")
+    elif res.get("has_super") and res.get("slot_b_gb", 0) <= 0.01:
+        row(f"  {C_YELLOW}[!]{C_RESET} Слот B пустой (0 ГБ) — не делайте remount и не ставьте Панель/GMB до обновления у ОД!")
+    elif res.get("has_super"):
+        row(f"  {C_GREEN}[+]{C_RESET} Разметка super в норме (scratch {res['scratch_gb']:.2f} GiB) — места под обновление 2.2.0 хватает.")
 
     print(f"{C_CYAN}└{'─' * (W - 2)}┘{C_RESET}")
 
