@@ -392,6 +392,9 @@ def render_diagnostic_card(state):
             gmc_list = ", ".join((t.get("gmc_packages") or [])[:3])
             p_gmc = pad_box_line(f"Прошивка GMC:  {C_YELLOW}[ СЛЕДЫ: {gmc_list} ]{C_RESET}", inner)
             print(f"{C_CYAN}│{C_RESET} {p_gmc} {C_CYAN}│{C_RESET}")
+        if connected and has_test and t.get("selinux_badge"):
+            p_sel = pad_box_line(f"SELinux/Сборка:{' '}{t['selinux_badge']}", inner)
+            print(f"{C_CYAN}│{C_RESET} {p_sel} {C_CYAN}│{C_RESET}")
         if connected and has_test and (t.get("maps_badge") or t.get("data_badge")):
             m_b = t.get("maps_badge") or f"{C_GRAY}нет данных{C_RESET}"
             d_b = t.get("data_badge") or f"{C_GRAY}нет данных{C_RESET}"
@@ -419,6 +422,8 @@ def render_diagnostic_card(state):
             print_single(f"Прошивка GMC:  {C_YELLOW}[ УСТАНОВЛЕНА ]{C_RESET}")
         elif gmc_stat == "traces":
             print_single(f"Прошивка GMC:  {C_YELLOW}[ СЛЕДЫ ]{C_RESET}")
+        if connected and has_test and t.get("selinux_badge"):
+            print_single(f"SELinux/Сборка: {t['selinux_badge']}")
         if connected and has_test and t.get("maps_badge"):
             print_single(f"Карты /maps:   {t['maps_badge']}")
         if connected and has_test and t.get("data_badge"):

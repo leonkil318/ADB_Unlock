@@ -1179,6 +1179,32 @@ def test_adb_connection():
     else:
         os_info = f"{inc_ver} • {fw_family}" if inc_ver else fw_family
 
+    # 4b. Check SELinux mode & build type (works even without root)
+    _, sec_out, _ = run_adb(
+        ["shell", "echo selinux=$(getenforce 2>/dev/null); echo btype=$(getprop ro.build.type); echo dbg=$(getprop ro.debuggable)"],
+        timeout=4,
+    )
+    selinux_mode, build_type, ro_debuggable = "", "", ""
+    for sln in (sec_out or "").splitlines():
+        if sln.startswith("selinux="):
+            selinux_mode = sln.split("=", 1)[1].strip()
+        elif sln.startswith("btype="):
+            build_type = sln.split("=", 1)[1].strip()
+        elif sln.startswith("dbg="):
+            ro_debuggable = sln.split("=", 1)[1].strip()
+    is_enforcing = ("enforcing" in selinux_mode.lower())
+    is_user_build = (build_type.lower() == "user" or ro_debuggable == "0")
+    if is_enforcing and is_user_build:
+        selinux_badge = "\033[91m[ Enforcing • user (ROOT ЗАКРЫТ) ]\033[0m"
+        STATE.log("⛔ ВНИМАНИЕ: сборка user (ro.debuggable=0) + SELinux Enforcing — root, remount и системные панели недоступны!", "error")
+    elif is_enforcing:
+        selinux_badge = f"\033[93m[ Enforcing • {build_type or 'userdebug'} (твики огранич.) ]\033[0m"
+        STATE.log("⚠️ SELinux Enforcing (строгий режим), но сборка userdebug — root есть; системные твики требуют адаптации.", "warning")
+    elif selinux_mode:
+        selinux_badge = f"\033[92m[ {selinux_mode} • {build_type or 'userdebug'} (полный доступ) ]\033[0m"
+    else:
+        selinux_badge = ""
+
     # 5. Check AutoInstallVerifier package
     _, pm_out, _ = run_adb(["shell", "pm", "list", "packages", "-e"], timeout=8)
     verifier_active = "com.ecarx.xsfinstallverifier" in (pm_out or "")
@@ -1391,6 +1417,10 @@ def test_adb_connection():
         "data_info": data_info,
         "maps_badge": maps_badge,
         "data_badge": data_badge,
+        "selinux_mode": selinux_mode,
+        "build_type": build_type,
+        "ro_debuggable": ro_debuggable,
+        "selinux_badge": selinux_badge,
         "needs_unlock": needs_unlock,
         "recommendation": recommendation,
         "message": "ADB активен! Перемычка не требуется." if needs_unlock else "ГУ полностью разблокировано!"
