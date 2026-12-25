@@ -460,6 +460,11 @@ class EmulatorRig:
                 return 0, self.s["incremental"], ""
             if "getprop ro.build.version.release" in cmd:
                 return 0, "11", ""
+            if "getenforce" in cmd and "ro.build.type" in cmd:
+                se = self.s.get("selinux", "Permissive")
+                bt = self.s.get("build_type", "userdebug")
+                dbg = self.s.get("ro_debuggable", "1")
+                return 0, f"selinux={se}\nbtype={bt}\ndbg={dbg}", ""
             if "getprop ro.vendor.ecarx.app_verify" in cmd:
                 if self.s["parrot_mode"] == "prop":
                     return 0, "false" if self.s["parrot_disabled"] else "true", ""
