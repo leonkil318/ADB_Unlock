@@ -1266,8 +1266,9 @@ def render_layers_inspector_view(res):
     inner = W - 4
     print_banner(W)
 
-    title = "ИНСПЕКТОР СИСТЕМЫ И ГОТОВНОСТИ К ДИЛЕРУ (READ-ONLY)"
-    print(f"{C_CYAN}┌─ {title} {'─' * max(2, W - len(title) - 5)}┐{C_RESET}")
+    title_str = "┌─ ИНСПЕКТОР СИСТЕМЫ И ГОТОВНОСТИ К ДИЛЕРУ (READ-ONLY) "
+    dash_count = max(2, W - visible_len(title_str) - 1)
+    print(f"{C_CYAN}{title_str}{'─' * dash_count}┐{C_RESET}")
 
     def row(text):
         p = pad_box_line(text, inner)

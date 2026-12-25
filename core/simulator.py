@@ -440,6 +440,18 @@ class EmulatorRig:
 
         if args[0] == "shell":
             cmd = " ".join(args[1:])
+            if "echo slot=$(getprop ro.boot.slot_suffix)" in cmd:
+                app_v = ""
+                if self.s["parrot_mode"] == "prop":
+                    app_v = "false" if self.s["parrot_disabled"] else "true"
+                return 0, (
+                    f"slot=_a\n"
+                    f"verity={self.s['veritymode']}\n"
+                    f"inc={self.s['incremental']}\n"
+                    f"app_verify={app_v}\n"
+                    f"selinux={self.s.get('selinux', 'Permissive')}\n"
+                    f"build_type={self.s.get('build_type', 'userdebug')}"
+                ), ""
             if cmd == "id -u":
                 uid = "0" if (self.s["root_native"] or self.s["root_forced"]) else "2000"
                 return 0, uid, ""
@@ -475,8 +487,34 @@ class EmulatorRig:
                 return 0, "0" if self.s["parrot_mode"] == "absent" else "1", ""
             if "[ -e /dev/block/mapper/scratch ]" in cmd:
                 return (0, "", "") if self.s["has_scratch"] else (1, "", "")
-            if cmd == "lpdump":
+            if "lpdump" in cmd:
                 return 0, self.s["lpdump_text"], ""
+            if "bootctl get-current-slot" in cmd:
+                b1 = "0" if self.s.get("slot_b_gb", 0) > 0 else "1"
+                return 0, f"cur=0\nb0=0\ns0=0\nb1={b1}\ns1={b1}\nmerge=none", ""
+            if "dd if=/dev/block/by-name/vbmeta_" in cmd:
+                import base64
+                fl = 1 if self.s.get("has_scratch") else 0
+                hdr = b"AVB0" + (b"\x00" * 119) + bytes([fl]) + (b"\x00" * 4)
+                return 0, base64.b64encode(hdr).decode("ascii"), ""
+            if "mount | grep -q ' on /mnt/scratch '" in cmd:
+                return (0, "", "") if self.s.get("has_scratch") else (1, "", "")
+            if "dd if=/dev/block/mapper/odm_" in cmd:
+                if self.s.get("slot_b_gb", 0) > 0:
+                    prev_inc = "262654" if self.s["incremental"] == "263924" else "260922"
+                    return 0, f"ro.odm.build.id=24.07.01.263020.{prev_inc}", ""
+                return 0, "", ""
+            if "device_serial=REDACTED" in cmd:
+                uid = "0" if (self.s["root_native"] or self.s["root_forced"]) else "2000"
+                return 0, f"device_serial=REDACTED\nuid={uid}", ""
+            if "for k in ro.build.display.id" in cmd:
+                return 0, (
+                    f"[ro.build.display.id]: [{self.s['display_id']}]\n"
+                    f"[ro.build.version.incremental]: [{self.s['incremental']}]\n"
+                    f"[ro.product.model]: [{self.s['model']}]\n"
+                    f"[ro.product.device]: [{self.s.get('product_device', 'antora1000_p145_eu')}]\n"
+                    f"selinux={self.s.get('selinux', 'Permissive')}"
+                ), ""
             if cmd == "df -h":
                 lines = [
                     "Filesystem            Size  Used Avail Use% Mounted on",

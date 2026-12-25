@@ -2341,7 +2341,7 @@ def inspect_layers_readonly():
     bctl = {}
     vb_a = {"ok": False, "text": "нет root"}
     vb_b = {"ok": False, "text": "нет root"}
-    sup = {"has_data": False}
+    sup = {"super_bytes": 0}
     scratch_mounted = False
     scr_txt = ""
     other_sfx = "_b" if pm.get("slot") == "_a" else ("_a" if pm.get("slot") == "_b" else "")
@@ -2439,7 +2439,7 @@ def inspect_layers_readonly():
     other_bytes = sup.get("slot_b_bytes", 0) if other_sfx == "_b" else sup.get("slot_a_bytes", 0)
     if not root_ok:
         other_human = "нет root"
-    elif sup.get("has_data") and other_bytes <= 0:
+    elif sup.get("super_bytes", 0) > 0 and other_bytes <= 0:
         other_human = "пусто (с завода не обновлялась)"
     elif other_inc:
         other_human = format_fw_human(other_inc)
@@ -2467,7 +2467,7 @@ def inspect_layers_readonly():
         "slot_b_gb": sup.get("slot_b_bytes", 0) / gb,
         "scratch_gb": sup.get("scratch_bytes", 0) / gb,
         "free_gb": sup.get("free_bytes", 0) / gb,
-        "has_super": bool(sup.get("has_data")),
+        "has_super": bool(sup.get("super_bytes", 0) > 0),
         "has_scratch": bool(sup.get("has_scratch")),
         "scratch_mounted": scratch_mounted,
         "has_panel": has_panel,
