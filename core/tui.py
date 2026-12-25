@@ -381,9 +381,12 @@ def render_diagnostic_card(state):
         pad2 = " " * max(0, col2_w - visible_len(l3_c2))
         print(f"{C_CYAN}│{C_RESET} {l3_c1}{pad1}{l3_c2}{pad2} {C_CYAN}│{C_RESET}")
 
-        if connected and has_test and t.get("super_badge"):
-            p_sup = pad_box_line(f"Память super:  {super_badge}", inner)
-            print(f"{C_CYAN}│{C_RESET} {p_sup} {C_CYAN}│{C_RESET}")
+        if connected and has_test and (t.get("super_badge") or t.get("selinux_badge")):
+            l4_c1 = fit_col(f"Память super:  {super_badge}", col1_w - 1) if t.get("super_badge") else ""
+            l4_c2 = fit_col(f"SELinux:     {t['selinux_badge']}", col2_w - 1) if t.get("selinux_badge") else ""
+            pad1 = " " * max(0, col1_w - visible_len(l4_c1))
+            pad2 = " " * max(0, col2_w - visible_len(l4_c2))
+            print(f"{C_CYAN}│{C_RESET} {l4_c1}{pad1}{l4_c2}{pad2} {C_CYAN}│{C_RESET}")
         gmc_stat = t.get("gmc_status", "none") if (connected and has_test) else "none"
         if gmc_stat == "installed":
             p_gmc = pad_box_line(f"Прошивка GMC:  {C_YELLOW}[ УСТАНОВЛЕНА (com.logstas.myregion) ]{C_RESET}", inner)
@@ -392,9 +395,6 @@ def render_diagnostic_card(state):
             gmc_list = ", ".join((t.get("gmc_packages") or [])[:3])
             p_gmc = pad_box_line(f"Прошивка GMC:  {C_YELLOW}[ СЛЕДЫ: {gmc_list} ]{C_RESET}", inner)
             print(f"{C_CYAN}│{C_RESET} {p_gmc} {C_CYAN}│{C_RESET}")
-        if connected and has_test and t.get("selinux_badge"):
-            p_sel = pad_box_line(f"SELinux/Сборка:{' '}{t['selinux_badge']}", inner)
-            print(f"{C_CYAN}│{C_RESET} {p_sel} {C_CYAN}│{C_RESET}")
         if connected and has_test and (t.get("maps_badge") or t.get("data_badge")):
             m_b = t.get("maps_badge") or f"{C_GRAY}нет данных{C_RESET}"
             d_b = t.get("data_badge") or f"{C_GRAY}нет данных{C_RESET}"
