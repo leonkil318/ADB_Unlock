@@ -1280,23 +1280,44 @@ def render_layers_inspector_view(res):
         return
 
     b = res.get("bootctl", {})
-    s_a_ok = "да" if b.get("s0") == "0" else ("нет" if b.get("s0") else "?")
-    b_a_ok = "да" if b.get("b0") == "0" else ("нет" if b.get("b0") else "?")
-    s_b_ok = "да" if b.get("s1") == "0" else ("нет" if b.get("s1") else "?")
-    b_b_ok = "да" if b.get("b1") == "0" else ("нет" if b.get("b1") else "?")
+
+    def _slot_human(b_key, s_key):
+        bv, sv = b.get(b_key), b.get(s_key)
+        if bv == "0" and sv == "0":
+            return f"{C_GREEN}рабочий (ОК){C_RESET}"
+        if bv == "0":
+            return f"{C_YELLOW}загружается (не подтверждён){C_RESET}"
+        if bv or sv:
+            return f"{C_GRAY}пустой / не грузится{C_RESET}"
+        return f"{C_GRAY}нет данных{C_RESET}"
+
+    def _vbmeta_human(vb):
+        if not vb or not vb.get("ok"):
+            return f"{C_GRAY}{vb.get('text', 'нет данных') if vb else 'нет данных'}{C_RESET}"
+        fl = vb.get("flags", 0)
+        if fl == 0:
+            return f"{C_WHITE}штатная (заводская){C_RESET}"
+        if fl == 1:
+            return f"{C_GREEN}отключена (под правки){C_RESET}"
+        return f"{C_YELLOW}отключена полностью{C_RESET}"
 
     ver_c = C_GREEN if res.get("veritymode") != "enforcing" else C_YELLOW
-    sel_c = C_GREEN if (res.get("selinux") or "").lower() == "permissive" else C_RED
+    sel_raw = res.get("selinux") or "?"
+    sel_c = C_GREEN if sel_raw.lower() == "permissive" else C_RED
+    sel_hint = "доступ открыт" if sel_raw.lower() == "permissive" else ("строгий запрет" if sel_raw.lower() == "enforcing" else "")
+    sel_txt = f"{sel_c}{sel_raw}{C_RESET}" + (f" ({sel_hint})" if sel_hint else "")
 
     act_s = res.get("slot_suffix") or "?"
     oth_s = res.get("other_slot") or "?"
     act_fw = res.get("active_fw_human") or res.get("incremental") or "?"
     oth_fw = res.get("other_fw_human") or "?"
     row(f"Активная версия:  Слот {C_WHITE}{act_s}{C_RESET} — {C_CYAN}{act_fw}{C_RESET}   |   Предыдущая (слот {oth_s}): {C_WHITE}{oth_fw}{C_RESET}")
-    row(f"Защита системы:   veritymode: {ver_c}{res.get('veritymode') or '?'}{C_RESET}   |   SELinux: {sel_c}{res.get('selinux') or '?'}{C_RESET}")
+    row(f"Режим доступа:    SELinux — {sel_txt}   |   veritymode — {ver_c}{res.get('veritymode') or '?'}{C_RESET}")
     if res.get("root_ok"):
-        row(f"bootctl: Слот A (boot={b_a_ok}, ok={s_a_ok})  |  Слот B (boot={b_b_ok}, ok={s_b_ok})  |  OTA merge: {b.get('merge') or '?'}")
-        row(f"vbmeta_a: {res['vbmeta_a']['text']}   |   vbmeta_b: {res['vbmeta_b']['text']}")
+        merge_raw = (b.get("merge") or "").strip()
+        merge_txt = f"{C_GREEN}нет{C_RESET}" if merge_raw in ("", "none") else f"{C_YELLOW}{merge_raw}{C_RESET}"
+        row(f"Загрузка слотов:  Слот A — {_slot_human('b0', 's0')}  |  Слот B — {_slot_human('b1', 's1')}  |  OTA merge: {merge_txt}")
+        row(f"Защита разделов (verity):  Слот A — {_vbmeta_human(res.get('vbmeta_a'))}  |  Слот B — {_vbmeta_human(res.get('vbmeta_b'))}")
         print(f"{C_CYAN}├{'─' * (W - 2)}┤{C_RESET}")
         if res.get("has_super"):
             row(f"Разметка super ({res['super_gb']:.2f} GiB): Слот A={res['slot_a_gb']:.2f}G  |  Слот B={res['slot_b_gb']:.2f}G  |  scratch={res['scratch_gb']:.2f}G  |  свободно={res['free_gb']:.2f}G")
