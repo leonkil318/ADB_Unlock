@@ -47,6 +47,8 @@ jobs:
           architecture: ${{ matrix.py-arch }}
 
       - name: Run unit tests
+        env:
+          PYTHONIOENCODING: utf-8
         run: python -m unittest discover -s tests -v
         shell: bash
 
@@ -209,6 +211,8 @@ jobs:
           architecture: 'x64'
 
       - name: Run unit tests
+        env:
+          PYTHONIOENCODING: utf-8
         run: python -m unittest discover -s tests -v
         shell: bash
 

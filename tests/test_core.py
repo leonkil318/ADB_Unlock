@@ -5,6 +5,13 @@ import sys
 import unittest
 from unittest.mock import patch
 
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 CORE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "core")
 if CORE_DIR not in sys.path:
     sys.path.insert(0, CORE_DIR)
