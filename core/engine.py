@@ -306,6 +306,7 @@ class AppState:
         self.device_serial = None
         self.device_state = "disconnected"
         self.last_test = None
+        self.unlock_succeeded_session = False
         self.logs = []
         self.stop_worker = False
         self._critical_depth = 0
@@ -2087,6 +2088,7 @@ def _worker_unlock_and_install_impl():
             STATE.last_test["needs_unlock"] = False
             STATE.last_test["recommendation"] = "ready"
             STATE.last_test["message"] = "Переключатель установлен через доверенный сертификат!"
+        STATE.unlock_succeeded_session = True
         STATE.set_status("success", "Переключатель Geely-ADB-Toggle успешно установлен через доверенный сертификат!", 5)
         STATE.log("🏆 ВСЕ ЭТАПЫ РАЗБЛОКИРОВКИ ВЫПОЛНЕНЫ! Переключатель Geely-ADB-Toggle установлен в ГУ.", "success")
         STATE.log("💡 На ветке 2.1.3 защита Parrot вшита намертво: для установки других сторонних APK (Яндекс, плееры) используйте пункт [T] в меню — он добавит сертификат и установит приложение в 1 клик.", "info")
@@ -2201,6 +2203,7 @@ def _worker_unlock_and_install_impl():
         )
         return
 
+    STATE.unlock_succeeded_session = True
     STATE.set_status("success", "Поздравляем! Разблокировка полностью завершена!", 5)
     STATE.log("🏆 ВСЕ ЭТАПЫ РАЗБЛОКИРОВКИ ВЫПОЛНЕНЫ! Ограничения сняты: ставьте компоненты GeelyTune, свои APK или приложения с https://ex5app.wingie.ru/ (от @wingus).", "success")
 
@@ -2441,6 +2444,7 @@ def _worker_install_via_parrot_trust_impl(apk_path, app_name=None):
 
     if installed_ok:
         play_sound("success")
+        STATE.unlock_succeeded_session = True
         STATE.set_status("success", f"Приложение {base_apk} успешно установлено!")
         STATE.log(f"🎉 ГОТОВО: {base_apk} успешно установлено на раннюю прошивку ГУ!", "success")
     else:

@@ -837,6 +837,8 @@ def prompt_first_run_help_choice():
             center_row(f"{C_YELLOW}{C_BOLD}[  Esc  ] — Перейти сразу к действиям{C_RESET}")
             center_row(f"{C_RED}{C_BOLD}[   N   ] — Не показывать это окно (можно вернуть в меню по [N]){C_RESET}")
             center_row("")
+            center_row(f"{C_CYAN}{C_BOLD}Если всё пройдёт успешно — черкани в чат пару слов (машина, прошивка, отзыв)!{C_RESET}")
+            center_row("")
             print(f"{frame_col}└{'─' * (W - 2)}┘{C_RESET}")
         finally:
             sys.stdout = old_out
@@ -1494,54 +1496,90 @@ def render_author_disclaimer(W=None):
     scroll_to_top()
 
 
-def render_exit_screen(seconds=4):
-    """Displays a large, centered farewell message on exit and holds for specified seconds (or any keypress)."""
+def render_exit_screen(seconds=2, force_feedback=False):
+    """Displays exit screen: 10s unskippable red feedback prompt after real success, else quick 2s green exit."""
     clear_screen()
     W = get_terminal_width()
     inner = max(40, min(W - 4, 90))
 
-    banner_lines = [
-        "",
-        f"{C_WHITE}{C_BOLD}Если всё прошло успешно — {C_CYAN}{C_BOLD}черкани в чат пару слов: какая прошивка и как прошло.{C_RESET}",
-        f"{C_YELLOW}{C_BOLD}Отзывы и лайки (звёздочка на GitHub){C_WHITE}{C_BOLD} реально помогают развивать утилиту дальше!{C_RESET}",
-        "",
-        "Берегите себя и свой Geely! Спасибо за доверие и взаимное уважение!",
-        "",
-        f"Закрытие через {seconds} сек (любая клавиша — сразу)...",
-        ""
-    ]
+    if force_feedback:
+        frame_c = f"{C_RED}{C_BOLD}"
+        banner_lines = [
+            "",
+            f"{C_RED}{C_BOLD}***  ОБРАТНАЯ СВЯЗЬ И ПОДДЕРЖКА  ***{C_RESET}",
+            "",
+            f"{C_WHITE}{C_BOLD}ЕСЛИ ВСЁ ПРОШЛО УСПЕШНО — ЧЕРКАНИ В ЧАТ ПАРУ СЛОВ:{C_RESET}",
+            f"{C_CYAN}{C_BOLD}КАКАЯ МАШИНА, ПРОШИВКА И КАК ПРОШЛО.{C_RESET}",
+            "",
+            f"{C_YELLOW}{C_BOLD}ВАШИ ОТЗЫВЫ И БЛАГОДАРНОСТЬ В ЧАТЕ{C_RESET}",
+            f"{C_RED}{C_BOLD}РЕАЛЬНО ПОМОГАЮТ РАЗВИВАТЬ УТИЛИТУ ДАЛЬШЕ!{C_RESET}",
+            "",
+            "Берегите себя и свой Geely! Спасибо за доверие и взаимное уважение!",
+            "",
+        ]
+    else:
+        frame_c = C_GREEN
+        banner_lines = [
+            "",
+            "* * *   ПРИЯТНЫХ ПОЕЗДОК И УДАЧИ НА ДОРОГАХ!   * * *",
+            "",
+            "Берегите себя и свой Geely! Пусть каждая поездка приносит радость.",
+            "Спасибо за доверие и взаимное уважение в сообществе!",
+            "",
+            f"До новых встреч на трассе! Закрытие через {seconds} сек (любая клавиша — сразу)...",
+            ""
+        ]
 
     # Vertical centering padding
-    pad_top = max(1, (24 - len(banner_lines) - 4) // 2)
+    pad_top = max(1, (24 - len(banner_lines) - 5) // 2)
     sys.stdout.write("\n" * pad_top)
 
     # Horizontal centering of box
     margin = " " * max(0, (W - inner - 2) // 2)
 
-    print(f"{margin}{C_GREEN}╔" + ("═" * inner) + f"╗{C_RESET}")
+    print(f"{margin}{frame_c}╔" + ("═" * inner) + f"╗{C_RESET}")
     for line in banner_lines:
         v = visible_len(line)
         left = max(0, (inner - v) // 2)
         right = max(0, inner - v - left)
-        print(f"{margin}{C_GREEN}║{C_RESET}{' ' * left}{C_WHITE}{C_BOLD}{line}{C_RESET}{' ' * right}{C_GREEN}║{C_RESET}")
-    print(f"{margin}{C_GREEN}╚" + ("═" * inner) + f"╝{C_RESET}")
+        print(f"{margin}{frame_c}║{C_RESET}{' ' * left}{C_WHITE}{C_BOLD}{line}{C_RESET}{' ' * right}{frame_c}║{C_RESET}")
+    print(f"{margin}{frame_c}╚" + ("═" * inner) + f"╝{C_RESET}\n")
 
-    sys.stdout.flush()
-    try:
-        deadline = time.time() + seconds
-        if os.name == "nt":
-            import msvcrt
-            while msvcrt.kbhit():
-                msvcrt.getch()
-            while time.time() < deadline:
-                if msvcrt.kbhit():
+    if force_feedback:
+        for rem in range(int(seconds), 0, -1):
+            msg = f"Закрытие окна через {rem} сек..."
+            pad_m = " " * max(0, (W - len(msg)) // 2)
+            sys.stdout.write(f"\r{pad_m}{C_RED}{C_BOLD}{msg}{C_RESET}   ")
+            sys.stdout.flush()
+            end_t = time.time() + 1.0
+            while time.time() < end_t:
+                try:
+                    if os.name == "nt":
+                        import msvcrt
+                        while msvcrt.kbhit():
+                            msvcrt.getch()
+                    time.sleep(0.1)
+                except KeyboardInterrupt:
+                    pass
+        sys.stdout.write("\n")
+        sys.stdout.flush()
+    else:
+        sys.stdout.flush()
+        try:
+            deadline = time.time() + seconds
+            if os.name == "nt":
+                import msvcrt
+                while msvcrt.kbhit():
                     msvcrt.getch()
-                    break
-                time.sleep(0.05)
-        else:
-            time.sleep(seconds)
-    except KeyboardInterrupt:
-        pass
+                while time.time() < deadline:
+                    if msvcrt.kbhit():
+                        msvcrt.getch()
+                        break
+                    time.sleep(0.05)
+            else:
+                time.sleep(seconds)
+        except KeyboardInterrupt:
+            pass
 
 
 def render_browser_session_screen(url, site_name, is_geelytune=False):
