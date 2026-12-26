@@ -224,6 +224,8 @@ def post_unlock_prompt():
     print("   2. Подождите ровно 1 минуту (экран должен полностью погаснуть, а блоки обесточиться).")
     print("   3. Аккуратно извлеките сервисную перемычку из разъёма и соберите панель.")
     print("   Порт ADB уже зафиксирован в памяти бортового компьютера (VHAL) навсегда!\n")
+    print(f"{C_WHITE}{C_BOLD}Если всё прошло успешно — {C_CYAN}{C_BOLD}черкани в чат пару слов: какая прошивка и как прошло.{C_RESET}")
+    print(f"{C_YELLOW}{C_BOLD}Отзывы и лайки (звёздочка на GitHub){C_WHITE}{C_BOLD} реально помогают развивать утилиту дальше!{C_RESET}\n")
     print(f"{C_CYAN}КУДА ПЕРЕЙТИ ДАЛЬШЕ?{C_RESET}")
     print(f" {C_GREEN}[1]{C_RESET} Открыть веб-сервис {C_BOLD}GeelyTune{C_RESET} (https://install.geelytune.ru — компоненты ГУ)")
     if is_early_parrot:

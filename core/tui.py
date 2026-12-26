@@ -1494,7 +1494,7 @@ def render_author_disclaimer(W=None):
     scroll_to_top()
 
 
-def render_exit_screen(seconds=2):
+def render_exit_screen(seconds=4):
     """Displays a large, centered farewell message on exit and holds for specified seconds (or any keypress)."""
     clear_screen()
     W = get_terminal_width()
@@ -1502,12 +1502,12 @@ def render_exit_screen(seconds=2):
 
     banner_lines = [
         "",
-        "* * *   ПРИЯТНЫХ ПОЕЗДОК И УДАЧИ НА ДОРОГАХ!   * * *",
+        f"{C_WHITE}{C_BOLD}Если всё прошло успешно — {C_CYAN}{C_BOLD}черкани в чат пару слов: какая прошивка и как прошло.{C_RESET}",
+        f"{C_YELLOW}{C_BOLD}Отзывы и лайки (звёздочка на GitHub){C_WHITE}{C_BOLD} реально помогают развивать утилиту дальше!{C_RESET}",
         "",
-        "Берегите себя и свой Geely! Пусть каждая поездка приносит радость.",
-        "Спасибо за доверие и взаимное уважение в сообществе!",
+        "Берегите себя и свой Geely! Спасибо за доверие и взаимное уважение!",
         "",
-        f"До новых встреч на трассе! Закрытие через {seconds} сек (любая клавиша — сразу)...",
+        f"Закрытие через {seconds} сек (любая клавиша — сразу)...",
         ""
     ]
 
