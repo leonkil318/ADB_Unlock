@@ -251,9 +251,29 @@ def clear_screen():
         sys.stdout.flush()
 
 
+_SAVED_POSIX_SIGS = {}
+
+
 def set_console_close_enabled(enabled: bool):
-    """Enables or disables the Windows console [X] close button via WinAPI."""
+    """Prevents accidental window/terminal close: disables [X] on Win32, ignores SIGHUP/SIGTERM on macOS/Linux."""
     if sys.platform != "win32":
+        try:
+            import signal
+            if threading.current_thread() is not threading.main_thread():
+                return
+            for sig_name in ("SIGHUP", "SIGTERM"):
+                sig = getattr(signal, sig_name, None)
+                if sig is None:
+                    continue
+                if enabled:
+                    if sig in _SAVED_POSIX_SIGS:
+                        signal.signal(sig, _SAVED_POSIX_SIGS.pop(sig))
+                else:
+                    if sig not in _SAVED_POSIX_SIGS:
+                        _SAVED_POSIX_SIGS[sig] = signal.getsignal(sig)
+                    signal.signal(sig, signal.SIG_IGN)
+        except Exception:
+            pass
         return
     try:
         import ctypes
