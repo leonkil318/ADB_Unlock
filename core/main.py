@@ -220,7 +220,7 @@ def post_unlock_prompt():
     print("   3. Аккуратно извлеките сервисную перемычку из разъёма и соберите панель.")
     print("   Порт ADB уже зафиксирован в памяти бортового компьютера (VHAL) навсегда!\n")
     print(f"{C_CYAN}КУДА ПЕРЕЙТИ ДАЛЬШЕ?{C_RESET}")
-    print(f" {C_GREEN}[1]{C_RESET} Открыть веб-сервис {C_BOLD}GeelyTune{C_RESET} (https://geelytune.github.io — компоненты ГУ)")
+    print(f" {C_GREEN}[1]{C_RESET} Открыть веб-сервис {C_BOLD}GeelyTune{C_RESET} (https://install.geelytune.ru — компоненты ГУ)")
     if is_early_parrot:
         print(f" {C_WHITE}[2]{C_RESET} Установить свои APK через {C_BOLD}[T] Parrot Trust{C_RESET} (магазин EX5 Apps не поддерживается на 2.1.3.x)")
     else:
@@ -232,7 +232,7 @@ def post_unlock_prompt():
         print(f"\n{C_CYAN}Освобождаем USB-разъём (завершаем фоновые процессы adb.exe)...{C_RESET}")
         stop_adb_server()
         print(f"{C_GREEN}[OK] Служба ADB остановлена. Порт полностью свободен для браузера (WebUSB)!{C_RESET}")
-        webbrowser.open("https://geelytune.github.io")
+        webbrowser.open("https://install.geelytune.ru/")
         print(f"{C_WHITE}В открывшейся вкладке нажмите «Подключить» и выберите ваш автомобиль.{C_RESET}")
         time.sleep(2)
     elif ans == "2":
@@ -756,7 +756,7 @@ def main():
                     time.sleep(0.2)
             else:
                 if choice in ["", "1"]:
-                    handle_browser_session("https://geelytune.github.io", "GeelyTune (без Нижней панели и GMB)", is_geelytune=True)
+                    handle_browser_session("https://install.geelytune.ru/", "GeelyTune (без Нижней панели и GMB)", is_geelytune=True)
                 elif not lt.get("verifier_active"):
                     if choice == "2":
                         handle_ex5apps_proxy_session()
@@ -791,7 +791,7 @@ def main():
         elif connected:
             is_213 = (lt.get("parrot_status_desc") == "hardcoded")
             if choice in ["", "1"]:
-                handle_browser_session("https://geelytune.github.io", "GeelyTune (компоненты и помощник ГУ)", is_geelytune=True)
+                handle_browser_session("https://install.geelytune.ru/", "GeelyTune (компоненты и помощник ГУ)", is_geelytune=True)
             elif choice == "2":
                 if is_213:
                     run_parrot_trust_wizard()
