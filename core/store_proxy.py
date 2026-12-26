@@ -179,26 +179,44 @@ class _QueueManager:
         with self.lock:
             if self.status == "running":
                 return False, "Очередь уже выполняется"
-            if not raw_items:
+            if not isinstance(raw_items, list) or not raw_items:
                 return False, "Список приложений пуст"
+            if len(raw_items) > 100:
+                return False, "Слишком много приложений в очереди (макс. 100)"
+            validated = []
+            for it in raw_items:
+                if not isinstance(it, dict):
+                    continue
+                app_id = str(it.get("id", "")).strip()
+                if not re.fullmatch(r"\d{1,12}", app_id):
+                    return False, f"Некорректный ID приложения: {app_id!r}"
+                pkg = str(it.get("package", "")).strip()[:120]
+                if pkg and not re.fullmatch(r"[a-zA-Z0-9_.]+", pkg):
+                    pkg = ""
+                title = str(it.get("title", f"App #{app_id}")).strip()[:120] or f"App #{app_id}"
+                try:
+                    sz = max(0, int(it.get("sizeBytes") or 0))
+                except (TypeError, ValueError):
+                    sz = 0
+                validated.append({
+                    "id": app_id,
+                    "title": title,
+                    "package": pkg,
+                    "size_bytes": sz,
+                    "state": "pending",  # pending, downloading, downloaded, waiting_adb, installing, done, error, skipped
+                    "progress": 0,
+                    "detail": "В очереди",
+                    "_tmp_path": None,
+                })
+            if not validated:
+                return False, "Нет корректных приложений в списке"
             self.status = "running"
             self.cancel_requested = False
             self.adb_paused = False
             self.started_at = time.time()
             self.finished_at = 0.0
             self.message = "Подготовка к скачиванию и установке..."
-            self.items = []
-            for it in raw_items:
-                self.items.append({
-                    "id": str(it.get("id", "")),
-                    "title": str(it.get("title", f"App #{it.get('id', '?')}")),
-                    "package": str(it.get("package", "")),
-                    "size_bytes": int(it.get("sizeBytes") or 0),
-                    "state": "pending",  # pending, downloading, downloaded, waiting_adb, installing, done, error, skipped
-                    "progress": 0,
-                    "detail": "В очереди",
-                    "_tmp_path": None,
-                })
+            self.items = validated
         t = threading.Thread(target=self._run_worker, daemon=True)
         t.start()
         return True, "OK"
@@ -228,8 +246,15 @@ class _QueueManager:
     def _download_apk_verified(self, idx, app_id):
         """Downloads APK to temp .part file with Content-Length & ZIP verification and 3 retries."""
         meta = self._fetch_app_meta(app_id)
-        apk_rel = meta.get("apk_url") or f"/apps/{app_id}/base.apk"
-        apk_url = apk_rel if apk_rel.startswith("http") else (UPSTREAM_BASE + apk_rel)
+        apk_rel = str(meta.get("apk_url") or f"/apps/{app_id}/base.apk")
+        if apk_rel.startswith("http"):
+            apk_url = apk_rel
+        else:
+            if not apk_rel.startswith("/"):
+                apk_rel = "/" + apk_rel
+            apk_url = UPSTREAM_BASE + apk_rel
+        if urllib.parse.urlsplit(apk_url).netloc != urllib.parse.urlsplit(UPSTREAM_BASE).netloc:
+            return None, "Недопустимый домен загрузки APK"
         pkg_name = meta.get("package") or ""
         if pkg_name:
             self._update_item(idx, package=pkg_name)
@@ -240,6 +265,11 @@ class _QueueManager:
 
         for attempt in range(1, 4):
             if self.cancel_requested:
+                try:
+                    if os.path.exists(part_path):
+                        os.remove(part_path)
+                except Exception:
+                    pass
                 return None, "Отменено пользователем"
             try:
                 self._update_item(idx, state="downloading", progress=0, detail=f"Скачивание (попытка {attempt}/3)...")
@@ -1238,7 +1268,13 @@ class _StoreProxyHandler(BaseHTTPRequestHandler):
                 self._safe_send(200, ctype, raw, "no-store")
                 return
 
+        if not self.path.startswith("/") or self.path.startswith("//") or "@" in self.path.split("?", 1)[0]:
+            self.send_error(400, "Invalid path")
+            return
         target_url = UPSTREAM_BASE + self.path
+        if urllib.parse.urlsplit(target_url).netloc != urllib.parse.urlsplit(UPSTREAM_BASE).netloc:
+            self.send_error(400, "Invalid host")
+            return
         try:
             status, ctype, raw = self._fetch_upstream(target_url)
 

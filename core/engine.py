@@ -302,6 +302,7 @@ class AppState:
         self.status = "idle"  # idle, working, success, error
         self.status_message = "Готов к работе"
         self.last_error_details = None
+        self.error_raw = ""
         self.device_serial = None
         self.device_state = "disconnected"
         self.last_test = None
@@ -398,6 +399,7 @@ class AppState:
             self.status = "error"
             self.status_message = final_title
             self.last_error_details = details
+            self.error_raw = details["raw"]
         self.log(final_title, level="error")
 
     def set_status(self, status, message, step=None):
@@ -791,7 +793,14 @@ def run_adb(args, timeout=30):
         if not STATE.adb_path:
             return -1, "", "ADB недоступен"
 
-    cmd = [STATE.adb_path] + args
+    adb_args = list(args)
+    if (
+        STATE.device_serial
+        and adb_args
+        and adb_args[0] not in ("devices", "kill-server", "start-server", "version", "-s")
+    ):
+        adb_args = ["-s", STATE.device_serial] + adb_args
+    cmd = [STATE.adb_path] + adb_args
     try:
         creationflags = 0x08000000 if STATE.os_name == "windows" else 0
         proc = subprocess.run(
@@ -907,9 +916,10 @@ def check_devices():
         STATE.device_state = "connected"
         return True
     elif len(devices) > 1:
-        STATE.device_serial = devices[0]
+        STATE.device_serial = None
         STATE.device_state = "multiple"
-        return True
+        STATE.last_test = None
+        return False
     else:
         STATE.device_serial = None
         STATE.device_state = "disconnected"
@@ -1105,11 +1115,19 @@ def test_adb_connection():
         STATE.last_test = res
         return res
 
+    if len(connected_devs) > 1:
+        STATE.device_serial = None
+        STATE.device_state = "multiple"
+        msg = f"Обнаружено несколько Android-устройств ({len(connected_devs)}). Отключите лишние устройства (телефоны/эмуляторы), оставив только ГУ."
+        STATE.log(f"[!] {msg}", "error")
+        STATE.set_error("Подключено несколько устройств ADB", msg, ["Отключите от ПК телефоны/планшеты/эмуляторы и оставьте только кабель к ГУ."], raw="multiple devices")
+        res = {"ok": False, "connected": False, "state": "multiple", "message": "Подключено несколько устройств ADB", "reason": msg, "recommendation": "multiple"}
+        STATE.last_test = res
+        return res
+
     serial = connected_devs[0]
     STATE.device_serial = serial
     STATE.device_state = "connected"
-    if len(connected_devs) > 1:
-        STATE.log(f"⚠️ Внимание: к ноутбуку подключено несколько устройств ({len(connected_devs)}). Отключите посторонние телефоны/планшеты.", "warning")
     STATE.log(f"✅ Автомобиль успешно подключен! Серийный номер: {mask_serial(serial)}", "success")
 
     # 2. Test root access
@@ -1154,12 +1172,18 @@ def test_adb_connection():
     STATE.log(f"🚘 Модель ГУ: {model_info} | {os_info}", "info")
 
     # 4. Check Parrot app_verify and firmware generation
-    _, parrot_val, _ = run_adb(["shell", "getprop", "ro.vendor.ecarx.app_verify"], timeout=5)
-    parrot_val = parrot_val.strip().lower()
-    code_pdir, out_pdir, _ = run_adb(["shell", "[ -d /system/etc/security/parrot ] && echo 1 || echo 0"], timeout=5)
-    has_parrot_dir = (code_pdir == 0 and out_pdir.strip() == "1")
+    rc_p1, parrot_val, err_p1 = run_adb(["shell", "getprop", "ro.vendor.ecarx.app_verify"], timeout=5)
+    parrot_val = (parrot_val or "").strip().lower()
+    code_pdir, out_pdir, err_pdir = run_adb(["shell", "[ -d /system/etc/security/parrot ] && echo 1 || echo 0"], timeout=5)
+    has_parrot_dir = (code_pdir == 0 and (out_pdir or "").strip() == "1")
+    parrot_read_err = (rc_p1 != 0 or code_pdir != 0)
 
-    if parrot_val == "true":
+    if parrot_read_err:
+        parrot_locked = True
+        parrot_status_desc = "unknown"
+        fw_family = "Ошибка чтения ADB"
+        STATE.log("⚠️ Не удалось прочитать статус защиты Parrot (сбой связи ADB).", "warning")
+    elif parrot_val == "true":
         parrot_locked = True
         parrot_status_desc = "locked"
         fw_family = "Ветка ~2.1.4.5+ (Parrot отключаемый)"
@@ -1215,12 +1239,17 @@ def test_adb_connection():
         selinux_badge = ""
 
     # 5. Check AutoInstallVerifier package
-    _, pm_out, _ = run_adb(["shell", "pm", "list", "packages", "-e"], timeout=8)
-    verifier_active = "com.ecarx.xsfinstallverifier" in (pm_out or "")
-    if verifier_active:
-        STATE.log("🔒 Системный верификатор AutoInstallVerifier: АКТИВЕН", "warning")
+    rc_pm, pm_out, err_pm = run_adb(["shell", "pm", "list", "packages", "-e"], timeout=8)
+    verifier_read_err = (rc_pm != 0)
+    if verifier_read_err:
+        verifier_active = True
+        STATE.log("⚠️ Не удалось проверить AutoInstallVerifier (сбой связи ADB).", "warning")
     else:
-        STATE.log("🔓 Системный верификатор AutoInstallVerifier: ОТКЛЮЧЕН или отсутствует", "success")
+        verifier_active = "com.ecarx.xsfinstallverifier" in (pm_out or "")
+        if verifier_active:
+            STATE.log("🔒 Системный верификатор AutoInstallVerifier: АКТИВЕН", "warning")
+        else:
+            STATE.log("🔓 Системный верификатор AutoInstallVerifier: ОТКЛЮЧЕН или отсутствует", "success")
 
     # 6. Check toggle app and GMC package markers (check both user 10 driver profile and all users)
     _, toggle_u10, _ = run_adb(["shell", "pm", "list", "packages", "--user", "10"], timeout=5)
@@ -1383,24 +1412,39 @@ def test_adb_connection():
     if part_parts:
         STATE.log(f"Разделы: {' • '.join(part_parts)}", "info")
 
-    needs_unlock = (parrot_locked and parrot_status_desc != "hardcoded") or verifier_active or not toggle_installed
-    if super_status == "risk_virgin":
+    read_error = parrot_read_err or verifier_read_err
+    needs_unlock = read_error or (parrot_locked and parrot_status_desc != "hardcoded") or verifier_active or not toggle_installed
+    if read_error:
+        recommendation = "retry_diag"
+        err_detail = (err_p1 or err_pdir or err_pm or "device offline").strip()
+        STATE.log("⚠️ ВЕРДИКТ: Диагностика неполная (сбой связи ADB при чтении) — повторите проверку!", "error")
+        STATE.set_error(
+            "Диагностика неполная (сбой связи ADB)",
+            "Во время опроса ГУ связь с устройством прервалась. Статус защиты определить не удалось.",
+            ["Проверьте кабель USB и экран ГУ, затем повторите диагностику (пункт [3])."],
+            raw=err_detail,
+        )
+    elif super_status == "risk_virgin":
         recommendation = "update_first"
         STATE.log("⚠️ ВЕРДИКТ: Постоянный ADB активен, но слот B пуст — remount заблокирован (защита от «клуба 93%»).", "warning")
         if parrot_status_desc == "hardcoded":
             STATE.log("💡 Сначала обновитесь с флешки (2.1.4.2) или у ОД (2.2.0), не выключая ADB (проверьте флешкой)!", "info")
         else:
             STATE.log("💡 Можно ставить базовый GeelyTune и обычные APK (без Нижней панели и GMB до обновления).", "info")
+        STATE.set_status("success", "Диагностика завершена (обнаружен риск «клуба 93%»)")
     elif needs_unlock:
         recommendation = "quick_unlock"
         STATE.log("💡 ВЕРДИКТ: ADB активен! Перемычка НЕ требуется.", "success")
         STATE.log("💡 Достаточно запустить экспресс-снятие ограничений в 1 клик (подходит для 2.1.4.5, 2.2.0 и GMC).", "success")
+        STATE.set_status("success", "Диагностика завершена (требуется снятие ограничений)")
     else:
         recommendation = "ready"
         STATE.log("🎉 ВЕРДИКТ: Все блокировки уже сняты! ГУ готово к установке приложений и компонентов GeelyTune.", "success")
+        STATE.set_status("success", "Диагностика завершена (ГУ готово)")
 
     res = {
-        "ok": True,
+        "ok": not read_error,
+        "read_error": read_error,
         "connected": True,
         "serial": mask_serial(serial),
         "model": model_info,
@@ -1697,11 +1741,15 @@ def diagnose_super_status(info, parrot_status_desc="", gmc_status="none"):
 
 
 def safe_remount(timeout=15):
-    """Check super/lpdump before running `adb remount` to prevent unintended 6.5 GB scratch on virgin 2.1.3.x."""
-    _, lp_out, _ = run_adb(["shell", "lpdump"], timeout=10)
-    info = analyze_super_layout(lp_out)
+    """Default-deny remount guard: allow `adb remount` ONLY when super/lpdump proves safety."""
+    rc_lp, lp_out, lp_err = run_adb(["shell", "lpdump"], timeout=10)
+    info = analyze_super_layout(lp_out) if rc_lp == 0 and (lp_out or "").strip() else {
+        "super_bytes": 0, "slot_a_bytes": 0, "slot_b_bytes": 0,
+        "scratch_bytes": 0, "free_bytes": 0, "est_scratch_bytes": 0,
+        "has_scratch": False, "risk_empty_slot": False,
+    }
 
-    if not info["has_scratch"]:
+    if not info["has_scratch"] and rc_lp == 0:
         c_sc, _, _ = run_adb(
             ["shell", "[ -e /dev/block/mapper/scratch ] || mount | grep -q ' on /mnt/scratch '"],
             timeout=5,
@@ -1711,13 +1759,6 @@ def safe_remount(timeout=15):
 
     if info["has_scratch"]:
         STATE.log("ℹ️ Раздел scratch уже создан на ГУ — remount не заберёт дополнительное место.", "info")
-    elif info["super_bytes"] > 0 and not info["risk_empty_slot"]:
-        gb = 1024 ** 3
-        STATE.log(
-            f"ℹ️ Проверка super: оба слота заполнены (свободно {info['free_bytes'] / gb:.2f} ГБ), "
-            f"scratch займёт ~{info['est_scratch_bytes'] / gb:.2f} ГБ — безопасно для обновлений.",
-            "info",
-        )
     elif info["risk_empty_slot"]:
         gb = 1024 ** 3
         free_gb = info["free_bytes"] / gb
@@ -1741,6 +1782,26 @@ def safe_remount(timeout=15):
             raw="blocked_club93_risk",
         )
         return False, -1, "", "blocked_club93_risk"
+    elif rc_lp == 0 and info["super_bytes"] > 0 and info["slot_a_bytes"] > 0 and info["slot_b_bytes"] > 0:
+        gb = 1024 ** 3
+        STATE.log(
+            f"ℹ️ Проверка super: оба слота заполнены (свободно {info['free_bytes'] / gb:.2f} ГБ), "
+            f"scratch займёт ~{info['est_scratch_bytes'] / gb:.2f} ГБ — безопасно для обновлений.",
+            "info",
+        )
+    else:
+        err_msg = (lp_err or lp_out or "пустой или неполный ответ lpdump").strip()
+        STATE.log(f"[!] СТОП! Не удалось достоверно прочитать разметку super/lpdump ({err_msg}) — remount отменён.", "error")
+        STATE.set_error(
+            "СТОП! НЕ УДАЛОСЬ ПРОВЕРИТЬ ПАМЯТЬ SUPER",
+            "Программа не смогла достоверно прочитать разметку слотов A/B (lpdump вернул ошибку или неполные данные). В целях защиты от «клуба 93%» команда adb remount заблокирована.",
+            [
+                "Проверьте кабель USB и питание ГУ (нажмите тормоз, если экран уснул).",
+                "Перезапустите ADB (пункт [4]) и повторите проверку статуса ГУ.",
+            ],
+            raw=f"unknown_super_layout: {err_msg}",
+        )
+        return False, -1, "", "unknown_super_layout"
 
     code_rem, out_rem, err_rem = run_adb(["remount"], timeout=timeout)
     return True, code_rem, out_rem, err_rem
@@ -1825,7 +1886,7 @@ def worker_unlock_and_install():
             if not os.path.isfile(toggle_apk):
                 toggle_apk = get_resource_path("Geely-ADB-Toggle-1.1.0.apk")
             if not os.path.isfile(toggle_apk):
-                toggle_apk = os.path.join(CURRENT_DIR, "Geely-ADB-Toggle-1.1.0.apk")
+                toggle_apk = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Geely-ADB-Toggle-1.1.0.apk")
             if not os.path.isfile(toggle_apk):
                 toggle_apk = os.path.join(ROOT_DIR, "core", "Geely-ADB-Toggle-1.1.0.apk")
 
@@ -2129,8 +2190,21 @@ def worker_install_via_parrot_trust(apk_path, app_name=None):
         STATE.set_error("Сертификат не извлечён", "Не удалось извлечь цифровую подпись из APK-файла.", ["Убедитесь, что APK корректно подписан."])
         return
 
-    # Check for public test key or already-installed matching certificate
-    is_public = "android@android.com" in pem or "Android Open Source Project" in pem
+    # Check for public test key (decode PEM -> DER bytes or compare SHA-256) or matching installed cert
+    import base64 as _b64
+    import hashlib as _hl
+    _der_bytes = b""
+    try:
+        _b64_body = "".join(ln.strip() for ln in pem.splitlines() if ln.strip() and not ln.strip().startswith("-----"))
+        _der_bytes = _b64.b64decode(_b64_body)
+    except Exception:
+        _der_bytes = b""
+    _cert_sha256 = _hl.sha256(_der_bytes).hexdigest().lower() if _der_bytes else ""
+    # Known AOSP testkey SHA-256 + DER subject substring check
+    _AOSP_TESTKEY_SHA256 = {"a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"}
+    is_public = (_cert_sha256 in _AOSP_TESTKEY_SHA256) or (
+        b"android@android.com" in _der_bytes or b"Android Open Source Project" in _der_bytes
+    )
     already_trusted = False
     if not is_public:
         c_cat, cur_pem, _ = run_adb(["shell", f"cat '{target_pem}' 2>/dev/null"], timeout=5)
@@ -2263,8 +2337,9 @@ def worker_install_via_parrot_trust(apk_path, app_name=None):
 # ==============================================================================
 
 def _read_vbmeta_flags_ro(slot):
-    """Read AVB0 header byte 123 from /dev/block/by-name/vbmeta_<slot> (read-only)."""
+    """Read AVB0 header 4-byte little-endian flags at offset 120 from vbmeta_<slot> (read-only)."""
     import base64
+    import struct
     cmd = f"dd if=/dev/block/by-name/vbmeta_{slot} bs=128 count=1 2>/dev/null | base64"
     rc, out, _ = run_adb(["shell", cmd], timeout=5)
     if rc != 0 or not (out or "").strip():
@@ -2273,7 +2348,7 @@ def _read_vbmeta_flags_ro(slot):
         raw = base64.b64decode("".join(out.split()))
         if len(raw) < 124 or raw[:4] != b"AVB0":
             return {"ok": False, "text": "не AVB0"}
-        flags = raw[123]
+        flags = struct.unpack_from("<I", raw, 120)[0]
         ht = flags & 1
         vd = (flags >> 1) & 1
         return {

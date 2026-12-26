@@ -5,6 +5,7 @@ Standalone executable launcher without browser or local web server requirements.
 
 import sys
 import os
+import platform
 import subprocess
 import time
 import webbrowser

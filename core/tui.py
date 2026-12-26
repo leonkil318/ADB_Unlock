@@ -7,6 +7,7 @@ Works out of the box on Windows (cmd/PowerShell/Windows Terminal), macOS, and Li
 
 import sys
 import os
+import json
 import time
 import re
 import shutil
@@ -303,6 +304,8 @@ def render_diagnostic_card(state):
             parrot_badge = f"{C_GREEN}[ ОТСУТСТВУЕТ ]{C_RESET}"
         elif p_desc == "disabled":
             parrot_badge = f"{C_GREEN}[ ВЫКЛЮЧЕНА ]{C_RESET}"
+        elif p_desc == "unknown":
+            parrot_badge = f"{C_YELLOW}[ НЕ ПРОЧИТАНО ]{C_RESET}"
         else:
             parrot_badge = f"{C_GREEN}[ СНЯТА ]{C_RESET}"
 
@@ -617,6 +620,15 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
     print(f"\n{C_CYAN}{C_BOLD}[*] {title.upper()}{C_RESET}")
     print(f"{C_GRAY}Нажмите Ctrl+C для прерывания в случае необходимости.{C_RESET}\n")
 
+    prev_t = getattr(state, "_active_worker", None)
+    if prev_t is not None and prev_t.is_alive():
+        state.stop_worker = True
+        prev_t.join(timeout=3.0)
+        if prev_t.is_alive():
+            state.set_error("Предыдущая операция ещё завершается", "Подождите пару секунд, пока завершится прерванная ADB-команда.")
+            print_error_card(state.last_error_details)
+            return
+
     state.stop_worker = False
     state.status = "running"
     state.last_error_details = None
@@ -631,10 +643,13 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
             task_fn()
         except Exception as e:
             state.log(f"Исключение в процессе: {e}", "error")
+            if state.status != "error":
+                state.set_error("Ошибка выполнения операции", str(e), raw=repr(e))
         finally:
             worker_finished.set()
 
     t = threading.Thread(target=runner, daemon=True)
+    state._active_worker = t
     t.start()
 
     spinner_frames = ["-", "\\", "|", "/"]
@@ -788,7 +803,8 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
         state.status = "cancelled"
         state.log("Операция прервана пользователем (Ctrl+C).", "warning")
         play_sound("step")
-        print(f"\n\n{C_YELLOW}[!] Операция прервана пользователем — возврат в меню...{C_RESET}")
+        print(f"\n\n{C_YELLOW}[!] Операция прервана пользователем — ожидаю остановку потока...{C_RESET}")
+        t.join(timeout=3.0)
     finally:
         state._in_interactive_task = False
 

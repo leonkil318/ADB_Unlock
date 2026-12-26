@@ -494,8 +494,9 @@ class EmulatorRig:
                 return 0, f"cur=0\nb0=0\ns0=0\nb1={b1}\ns1={b1}\nmerge=none", ""
             if "dd if=/dev/block/by-name/vbmeta_" in cmd:
                 import base64
+                import struct
                 fl = 1 if self.s.get("has_scratch") else 0
-                hdr = b"AVB0" + (b"\x00" * 119) + bytes([fl]) + (b"\x00" * 4)
+                hdr = b"AVB0" + (b"\x00" * 116) + struct.pack("<I", fl) + (b"\x00" * 4)
                 return 0, base64.b64encode(hdr).decode("ascii"), ""
             if "mount | grep -q ' on /mnt/scratch '" in cmd:
                 return (0, "", "") if self.s.get("has_scratch") else (1, "", "")
