@@ -39,6 +39,7 @@ from tui import (
     clear_screen,
     get_terminal_width,
     print_banner,
+    print_banner_decrypt,
     print_error_card,
     render_diagnostic_card,
     render_menu,
@@ -47,6 +48,9 @@ from tui import (
     render_help_screen,
     render_firmware_version_table,
     render_author_disclaimer,
+    prompt_first_run_help_choice,
+    is_startup_help_enabled,
+    toggle_startup_help,
     render_exit_screen,
     render_browser_session_screen,
     render_diagnostic_menu,
@@ -329,16 +333,9 @@ def handle_browser_session(url, site_name, is_geelytune=False):
     """
     if not _ensure_unlocked_before_browser():
         return
-    if getattr(tui_mod, "SIMULATION_MODE", False):
-        clear_screen()
-        print_banner()
-        print(f"\n{C_YELLOW}{C_BOLD}[!] РЕЖИМ ТРЕНАЖЁРА: БРАУЗЕРНЫЙ WEBUSB НЕДОСТУПЕН{C_RESET}\n")
-        print(f"{C_WHITE}Открытие сайта {site_name} ({url}) требует подключения к реальному ГУ по кабелю USB-A.{C_RESET}")
-        print(f"{C_GRAY}В режиме симуляции вы можете отработать все этапы разблокировки, диагностики и защиты от «клуба 93%».{C_RESET}\n")
-        safe_input(f"{C_CYAN}Нажмите Enter для возврата в меню...{C_RESET}", default="")
-        return
     play_sound("step")
-    stop_adb_server()
+    if not getattr(tui_mod, "SIMULATION_MODE", False):
+        stop_adb_server()
     STATE.log(f"Служба ADB остановлена. Подготовка к {site_name}: {url}", "success")
     render_browser_session_screen(url, site_name, is_geelytune=is_geelytune)
 
@@ -639,22 +636,13 @@ def main():
                 activate_simulator(prof, engine_mod, sys.modules[__name__], tui_mod)
                 break
 
-    clear_screen()
-    W = get_terminal_width()
-    print_banner(W)
-    render_author_disclaimer(W)
-    print()
-    ans = safe_input(f"{C_CYAN}Вы принимаете условия и готовы продолжить? [Enter - Принять и перейти в Справку, 0 - Выход] > {C_RESET}", default="1").strip()
-    if ans == "0":
-        render_exit_screen(seconds=2)
-        sys.exit(0)
-
-    # Transition to help screen first, as requested
-    clear_screen()
-    render_help_screen()
+    if is_startup_help_enabled():
+        if prompt_first_run_help_choice():
+            clear_screen()
+            render_help_screen()
 
     clear_screen()
-    print_banner()
+    print_banner_decrypt()
     print(f"\n{C_CYAN}Инициализация модулей и проверка ADB...{C_RESET}")
 
     locate_or_download_adb()
@@ -709,9 +697,9 @@ def main():
                 prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (доделать всё автоматически) или выберите [2, 3, S, ?, 0] > {C_RESET}"
         elif connected:
             if is_213:
-                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune) или выберите [2 - Parrot Trust, 3, 4, S, ?, 0] > {C_RESET}"
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune) или выберите [2 - Parrot Trust, 3, 4, S, N, D, ?, 0] > {C_RESET}"
             else:
-                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune) или выберите [2 - Магазин, 3, 4, S, ?, 0] > {C_RESET}"
+                prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune) или выберите [2 - Магазин, 3, 4, S, N, D, ?, 0] > {C_RESET}"
         else:
             prompt_str = f"\n{C_CYAN}{C_BOLD}Выберите вашу ситуацию [1 - Впервые, 2 - Уже открывал, 3, 4, S, ?, 0] > {C_RESET}"
 
@@ -744,6 +732,11 @@ def main():
             enabled = toggle_sound()
             status_str = "ВКЛЮЧЕНЫ" if enabled else "ВЫКЛЮЧЕНЫ"
             STATE.log(f"Звуковые эффекты: {status_str}", "info")
+            continue
+        elif clow in ["n", "т"]:
+            enabled = toggle_startup_help()
+            status_str = "ВКЛЮЧЕНА" if enabled else "ВЫКЛЮЧЕНА"
+            STATE.log(f"Стартовая справка при запуске: {status_str}", "info")
             continue
         elif clow in ["8", "?", "help", "h", "справка", "инфо"]:
             play_sound("step")

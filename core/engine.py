@@ -1554,6 +1554,8 @@ def worker_catch_factory_reset():
 
         # Fast multi-attempt loop inside the open 20-second window
         window_start = time.time()
+        last_logged_out = None
+        no_jumper_hits = 0
         while time.time() - window_start < 25 and not STATE.stop_worker:
             # 1. Immediate root request
             run_adb(["root"], timeout=3)
@@ -1573,7 +1575,22 @@ def worker_catch_factory_reset():
                 run_adb(["shell", "setprop service.adb.root 1; setprop ctl.restart adbd"], timeout=2)
                 time.sleep(0.4)
             elif combined_out:
-                STATE.log(f"Ответ системы ГУ: {combined_out}")
+                if combined_out != last_logged_out:
+                    last_logged_out = combined_out
+                    STATE.log(f"Ответ системы ГУ: {combined_out}")
+                if "jumper not detected" in combined_out.lower():
+                    no_jumper_hits += 1
+                    if no_jumper_hits >= 5:
+                        STATE.set_error(
+                            "Перемычка не обнаружена (Jumper not detected)",
+                            "ГУ вышло на связь, но сервисная перемычка не зафиксирована.",
+                            [
+                                "Проверьте, что перемычка установлена плотно и в нужные пины разъёма.",
+                                "На прошивке 2.2.0 (263924) перемычка с завода закрыта — первичный ADB через неё не открывается.",
+                            ],
+                            raw="Jumper not detected",
+                        )
+                        return
                 time.sleep(0.4)
             else:
                 time.sleep(0.3)
@@ -1582,9 +1599,9 @@ def worker_catch_factory_reset():
         time.sleep(1)
 
 
-def _wait_for_hu_reboot(prev_boot_id="", timeout=110, settle=3):
+def _wait_for_hu_reboot(prev_boot_id="", timeout=75, settle=3):
     """Waits for HU reboot completion using boot_id tracking and automatic USB/ADB reclaim."""
-    time.sleep(15)
+    time.sleep(10)
     start_time = time.time()
     reclaim_tried = False
     hint_shown = False
@@ -1592,10 +1609,10 @@ def _wait_for_hu_reboot(prev_boot_id="", timeout=110, settle=3):
         elapsed = time.time() - start_time
         if elapsed > timeout:
             return False
-        if not reclaim_tried and elapsed > 45:
+        if not reclaim_tried and elapsed > 30:
             reclaim_tried = True
             reclaim_adb_connection(retries=2, delay=1.0, force_usb_reset=True)
-        if not hint_shown and elapsed > 75:
+        if not hint_shown and elapsed > 50:
             hint_shown = True
             STATE.log("⏳ ГУ долго не выходит на связь — если экран авто уже включился, переткните USB в машине!", "info")
         code, out, _ = run_adb(["shell", "getprop", "sys.boot_completed"], timeout=5)
@@ -1618,7 +1635,7 @@ def worker_reboot_and_verify():
     STATE.set_status("working", "Перезагрузка ГУ (экран погаснет, это норма!). Ожидаем загрузку...", 3)
     STATE.log("⚠️ ВНИМАНИЕ: ЭКРАН АВТОМОБИЛЯ СЕЙЧАС ПОГАСНЕТ И ПЕРЕЗАГРУЗИТСЯ!", "warning")
     STATE.log("💡 Это абсолютно нормальный штатный процесс: ГУ перезагружается для сохранения постоянного ADB.", "info")
-    STATE.log("⏳ Пожалуйста, не пугайтесь и ничего не трогайте! Экран мультимедиа включится сам через 1.5 - 2 минуты.", "info")
+    STATE.log("⏳ Пожалуйста, не пугайтесь и ничего не трогайте! Экран мультимедиа включится сам через ~1 минуту.", "info")
     STATE.log("🔌 Провод USB и сервисную перемычку оставляем на месте, питание автомобиля не выключаем.", "info")
 
     # Read current boot session id before reboot to prevent catching stale status
@@ -1626,7 +1643,7 @@ def worker_reboot_and_verify():
     prev_boot_id = prev_boot_id.strip()
 
     run_adb(["reboot"], timeout=10)
-    if not _wait_for_hu_reboot(prev_boot_id, timeout=110, settle=2):
+    if not _wait_for_hu_reboot(prev_boot_id, timeout=75, settle=2):
         if STATE.stop_worker:
             return
         STATE.set_error(
@@ -1973,7 +1990,7 @@ def _worker_unlock_and_install_impl():
             STATE.set_status("working", "Перезагрузка ГУ (экран погаснет, это норма!). Ожидаем загрузку...", 4)
             STATE.log("⚠️ ВНИМАНИЕ: ЭКРАН АВТОМОБИЛЯ СЕЙЧАС ПОГАСНЕТ И ПЕРЕЗАГРУЗИТСЯ!", "warning")
             STATE.log("💡 Это абсолютно нормальный штатный процесс: система автомобиля применяет системные разделы.", "info")
-            STATE.log("⏳ Пожалуйста, не пугайтесь и ничего не трогайте! Экран мультимедиа включится сам через 1.5 - 2 минуты.", "info")
+            STATE.log("⏳ Пожалуйста, не пугайтесь и ничего не трогайте! Экран мультимедиа включится сам через ~1 минуту.", "info")
             STATE.log("🔌 Кабель USB не трогаем, питание авто не выключаем. Программа автоматически продолжит настройку...", "info")
 
             # Read current boot session id prior to reboot to prevent premature resume
@@ -1981,7 +1998,7 @@ def _worker_unlock_and_install_impl():
             prev_boot_id = prev_boot_id.strip()
 
             run_adb(["reboot"], timeout=10)
-            reboot_ok = _wait_for_hu_reboot(prev_boot_id, timeout=110, settle=3)
+            reboot_ok = _wait_for_hu_reboot(prev_boot_id, timeout=75, settle=3)
             if not reboot_ok and not STATE.stop_worker:
                 c_st, out_st, _ = run_adb(["get-state"], timeout=3)
                 if c_st == 0 and out_st.strip() == "device":
@@ -1996,7 +2013,7 @@ def _worker_unlock_and_install_impl():
                         _, prev_boot_id, _ = run_adb(["shell", "cat", "/proc/sys/kernel/random/boot_id"], timeout=5)
                         prev_boot_id = prev_boot_id.strip()
                         run_adb(["reboot"], timeout=10)
-                        reboot_ok = _wait_for_hu_reboot(prev_boot_id, timeout=110, settle=3)
+                        reboot_ok = _wait_for_hu_reboot(prev_boot_id, timeout=75, settle=3)
 
             if not reboot_ok:
                 if STATE.stop_worker:
@@ -2326,13 +2343,13 @@ def _worker_install_via_parrot_trust_impl(apk_path, app_name=None):
             STATE.set_status("working", "Перезагрузка ГУ для remount (экран погаснет, это норма!)...")
             STATE.log("⚠️ ВНИМАНИЕ: ЭКРАН АВТОМОБИЛЯ СЕЙЧАС ПОГАСНЕТ И ПЕРЕЗАГРУЗИТСЯ!", "warning")
             STATE.log("💡 Это штатный процесс: система автомобиля применяет открытие разделов.", "info")
-            STATE.log("⏳ Не пугайтесь и ничего не трогайте! Экран мультимедиа включится сам через 1.5 - 2 минуты.", "info")
+            STATE.log("⏳ Не пугайтесь и ничего не трогайте! Экран мультимедиа включится сам через ~1 минуту.", "info")
             _, prev_boot_id, _ = run_adb(["shell", "cat", "/proc/sys/kernel/random/boot_id"], timeout=5)
             prev_boot_id = prev_boot_id.strip()
             run_adb(["reboot"], timeout=10)
-            if not _wait_for_hu_reboot(prev_boot_id, timeout=150, settle=3):
+            if not _wait_for_hu_reboot(prev_boot_id, timeout=75, settle=3):
                 if not STATE.stop_worker:
-                    STATE.set_error("Таймаут перезагрузки ГУ", "ГУ не вышло на связь за 2.5 минуты.", ["Проверьте экран автомобиля и кабель USB (при необходимости нажмите тормоз)."])
+                    STATE.set_error("Таймаут перезагрузки ГУ", "ГУ не вышло на связь за 1.5 минуты.", ["Проверьте экран автомобиля и кабель USB (при необходимости нажмите тормоз)."])
                 return
             ensure_root(timeout=30)
             reclaim_adb_connection(retries=2, delay=1.0, force_usb_reset=True)
@@ -2364,15 +2381,15 @@ def _worker_install_via_parrot_trust_impl(apk_path, app_name=None):
         STATE.log("✅ Сертификат добавлен в систему!", "success")
         STATE.log("⚠️ ВНИМАНИЕ: ЭКРАН АВТОМОБИЛЯ СЕЙЧАС ПОГАСНЕТ И ПЕРЕЗАГРУЗИТСЯ!", "warning")
         STATE.log("💡 Это штатная перезагрузка ГУ для применения добавленного доверенного ключа.", "info")
-        STATE.log("⏳ Не пугайтесь и ничего не трогайте! Экран мультимедиа включится сам через 1.5 - 2 минуты.", "info")
+        STATE.log("⏳ Не пугайтесь и ничего не трогайте! Экран мультимедиа включится сам через ~1 минуту.", "info")
         _, prev_boot_id, _ = run_adb(["shell", "cat", "/proc/sys/kernel/random/boot_id"], timeout=5)
         prev_boot_id = prev_boot_id.strip()
         run_adb(["reboot"], timeout=10)
-        if not _wait_for_hu_reboot(prev_boot_id, timeout=150, settle=3):
+        if not _wait_for_hu_reboot(prev_boot_id, timeout=75, settle=3):
             if not STATE.stop_worker:
                 STATE.set_error(
                     "Таймаут перезагрузки ГУ",
-                    "ГУ не вышло на связь за 2.5 минуты после добавления сертификата.",
+                    "ГУ не вышло на связь за 1.5 минуты после добавления сертификата.",
                     [
                         "Проверьте экран автомобиля и кабель USB (при необходимости нажмите тормоз).",
                         "Если на ранней прошивке (2.1.3.x) ADB сбрасывается после перезагрузки — включите ADB в приложении ADB-Toggle на экране ГУ и запустите установку ещё раз (сертификат уже записан, повторный ребут не понадобится).",

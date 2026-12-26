@@ -289,5 +289,125 @@ class CoreSafetyTests(unittest.TestCase):
         self.assertFalse(dl_t.is_alive())
 
 
+class _TtyStringIO:
+    """StringIO wrapper that pretends to be an interactive TTY for TUI E2E tests."""
+    def __init__(self):
+        import io
+        self._buf = io.StringIO()
+
+    def write(self, s):
+        return self._buf.write(s)
+
+    def flush(self):
+        return self._buf.flush()
+
+    def isatty(self):
+        return True
+
+    def getvalue(self):
+        return self._buf.getvalue()
+
+
+class TuiSimulatorE2ETests(unittest.TestCase):
+    def setUp(self):
+        engine.STATE.logs.clear()
+        engine.STATE.status = "idle"
+        engine.STATE.last_error_details = None
+        engine.STATE.error_raw = ""
+        engine.STATE.device_serial = None
+        engine.STATE.device_state = "disconnected"
+        engine.STATE.last_test = None
+        engine.STATE.stop_worker = False
+        engine.STATE._critical_depth = 0
+        engine.STATE.critical_section = False
+        import threading as _th
+        engine.STATE.cancel_event = _th.Event()
+
+    def test_all_simulator_profiles_status_menu_and_inspector_tty(self):
+        import tempfile
+        for idx, prof in enumerate(simulator.BUILTIN_PROFILES):
+            sim = simulator.EmulatorRig(prof)
+            with patch.object(engine, "run_adb", side_effect=sim.run_adb), \
+                 patch.object(tui, "play_sound", return_value=None), \
+                 patch.object(tui, "get_terminal_width", return_value=110):
+                engine.STATE.last_test = None
+                engine.STATE.device_serial = sim.s["serial"] if sim.s.get("adb_open") else None
+                engine.STATE.device_state = "connected" if sim.s.get("adb_open") else "disconnected"
+                if sim.s.get("adb_open"):
+                    res_diag = engine.test_adb_connection()
+                    self.assertTrue(res_diag.get("ok"), f"Profile {idx} diag failed: {res_diag}")
+                    self.assertEqual(engine.STATE.status, "success")
+
+                fake_tty = _TtyStringIO()
+                with patch.object(sys, "stdout", fake_tty):
+                    tui.render_diagnostic_card(engine.STATE)
+                    tui.render_menu(engine.STATE)
+                    tui.render_diagnostic_menu(engine.STATE)
+                out_panel = fake_tty.getvalue()
+                self.assertIn("ВЕРДИКТ:", out_panel)
+                if sim.s.get("adb_open"):
+                    self.assertIn("Память super:", out_panel)
+                    self.assertIn("ADB-Toggle:", out_panel)
+
+                    insp = engine.inspect_layers_readonly()
+                    self.assertTrue(insp.get("ok"), f"Inspector failed on profile {idx}: {insp}")
+                    fake_insp = _TtyStringIO()
+                    with patch.object(sys, "stdout", fake_insp):
+                        tui.render_layers_inspector_view(insp)
+                    out_insp = fake_insp.getvalue()
+                    self.assertIn("Активная версия:", out_insp)
+                    self.assertIn("Чек-лист перед поездкой к дилеру", out_insp)
+                    self.assertIn("Разметка super", out_insp)
+
+        # Also verify anonymous diag ZIP generation on an active profile
+        active_prof = next(p for p in simulator.BUILTIN_PROFILES if p.get("adb_open"))
+        sim = simulator.EmulatorRig(active_prof)
+        with tempfile.TemporaryDirectory() as tmpd, \
+             patch.object(engine, "run_adb", side_effect=sim.run_adb), \
+             patch.object(engine, "BASE_DIR", tmpd), \
+             patch.object(engine.subprocess, "Popen", return_value=None):
+            zip_path = engine.collect_readonly_diag_zip()
+            self.assertTrue(zip_path)
+
+    def test_live_tui_tty_redraws_and_keeps_running_on_ctrl_c(self):
+        import threading
+        import time
+
+        done = threading.Event()
+        real_sleep = tui.time.sleep
+        sleep_calls = {"n": 0}
+
+        def slow_crit_task():
+            with engine.STATE.critical_guard():
+                engine.STATE.set_status("working", "Тест записи...")
+                real_sleep(0.35)
+                engine.STATE.log("done", "info")
+                engine.STATE.set_status("success", "OK")
+                done.set()
+
+        fake_tty = _TtyStringIO()
+
+        def interrupting_sleep(dt):
+            if threading.current_thread() is threading.main_thread():
+                sleep_calls["n"] += 1
+                if sleep_calls["n"] == 2:
+                    raise KeyboardInterrupt()
+            real_sleep(dt)
+
+        with patch.object(sys, "stdout", fake_tty), \
+             patch.object(tui, "play_sound", return_value=None), \
+             patch.object(tui, "flush_input_buffer", return_value=None), \
+             patch.object(tui, "_wait_or_enter", return_value=None), \
+             patch.object(tui, "get_terminal_width", return_value=110), \
+             patch.object(tui.time, "sleep", side_effect=interrupting_sleep):
+            tui.run_interactive_task(engine.STATE, slow_crit_task, "TTY CTRL-C TEST")
+
+        out = fake_tty.getvalue()
+        self.assertTrue(done.is_set())
+        self.assertEqual(engine.STATE.status, "success")
+        self.assertIn("Идёт запись в память ГУ", out)
+        self.assertIn("ОПЕРАЦИЯ УСПЕШНО ЗАВЕРШЕНА", out)
+
+
 if __name__ == "__main__":
     unittest.main()

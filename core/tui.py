@@ -228,6 +228,16 @@ def init_terminal():
             vt_ok = bool(kernel32.SetConsoleMode(hOut, mode.value | 0x0004))
             if (not vt_ok or is_win7_or_8) and not isinstance(sys.stdout, _WinLegacyColorStream):
                 sys.stdout = _WinLegacyColorStream(sys.stdout, kernel32, hOut)
+
+            # 3. Disable QuickEdit Mode on stdin so accidental mouse clicks don't freeze console output ("Выбрать ...")
+            try:
+                hIn = kernel32.GetStdHandle(-10)  # STD_INPUT_HANDLE
+                in_mode = ctypes.c_ulong()
+                if kernel32.GetConsoleMode(hIn, ctypes.byref(in_mode)):
+                    # Clear ENABLE_QUICK_EDIT_MODE (0x0040), keep ENABLE_EXTENDED_FLAGS (0x0080)
+                    kernel32.SetConsoleMode(hIn, (in_mode.value & ~0x0040) | 0x0080)
+            except Exception:
+                pass
         except Exception:
             pass
 
@@ -268,6 +278,43 @@ def print_banner(W=None):
     if SIMULATION_MODE:
         print(center_line("[ РЕЖИМ ТРЕНАЖЁРА — СИМУЛЯЦИЯ БЕЗ РЕАЛЬНОГО АВТО ]", f"{C_YELLOW}{C_BOLD}"))
     print(bot)
+
+
+def print_banner_decrypt(W=None):
+    """Short 0.3s hacker decrypt animation for the startup banner."""
+    if not sys.stdout.isatty():
+        print_banner(W)
+        return
+    import random
+    if W is None:
+        W = get_terminal_width()
+    inner = W - 2
+    target = "GEELY UNLOCK MASTER  v4.2"
+    glyphs = "0123456789ABCDEF#$*+/"
+    top = f"{C_CYAN}╔" + ("═" * inner) + f"╗{C_RESET}"
+    bot = f"{C_CYAN}╚" + ("═" * inner) + f"╝{C_RESET}"
+    t2 = "Flyme Auto / Ecarx Service Terminal • EX5 EM-i / X80 / Universal"
+
+    def _c(text, color):
+        v = visible_len(text)
+        left = max(0, (inner - v) // 2)
+        right = max(0, inner - v - left)
+        return f"{C_CYAN}║{C_RESET}{' ' * left}{color}{text}{C_RESET}{' ' * right}{C_CYAN}║{C_RESET}"
+
+    for step in range(7):
+        reveal = int((step / 6.0) * len(target))
+        cur = "".join(
+            ch if (i < reveal or ch == " ") else random.choice(glyphs)
+            for i, ch in enumerate(target)
+        )
+        lines = [top, _c(cur, C_WHITE), _c(t2, C_GRAY)]
+        if SIMULATION_MODE:
+            lines.append(_c("[ РЕЖИМ ТРЕНАЖЁРА — СИМУЛЯЦИЯ БЕЗ РЕАЛЬНОГО АВТО ]", f"{C_YELLOW}{C_BOLD}"))
+        lines.append(bot)
+        sys.stdout.write("\033[H" + "\n".join(lines) + "\n")
+        sys.stdout.flush()
+        if step < 6:
+            time.sleep(0.045)
 
 
 def render_diagnostic_card(state):
@@ -317,6 +364,13 @@ def render_diagnostic_card(state):
         else:
             verifier_badge = f"{C_GREEN}[ ОТКЛЮЧЕН ]{C_RESET}"
 
+        if t.get("toggle_installed"):
+            toggle_badge = f"{C_GREEN}[ УСТАНОВЛЕН ]{C_RESET}"
+        elif t.get("read_error"):
+            toggle_badge = f"{C_GRAY}[ НЕ ПРОВЕРЕНО ]{C_RESET}"
+        else:
+            toggle_badge = f"{C_YELLOW}[ НЕ УСТАНОВЛЕН ]{C_RESET}"
+
         s_stat = t.get("super_status", "")
         s_text = t.get("super_badge", "")
         if s_stat == "club93":
@@ -327,15 +381,34 @@ def render_diagnostic_card(state):
             super_badge = f"{C_GREEN}[ {s_text} ]{C_RESET}"
         else:
             super_badge = f"{C_GRAY}[ НЕ ПРОВЕРЕНО ]{C_RESET}"
+
+        si = t.get("super_info") or {}
+        super_detail = ""
+        if si.get("super_bytes", 0) > 0:
+            gb = 1024 ** 3
+            free_gb = si.get("free_bytes", 0) / gb
+            scratch_gb = si.get("scratch_bytes", 0) / gb
+            if s_stat == "club93":
+                super_detail = f" {C_GRAY}• scratch ~{scratch_gb:.2f} ГБ, свободно ~{free_gb:.2f} ГБ (слот B пуст){C_RESET}"
+            elif s_stat == "risk_virgin":
+                super_detail = f" {C_GRAY}• слот B пуст, scratch нет (свободно ~{free_gb:.2f} ГБ){C_RESET}"
+            elif si.get("has_scratch"):
+                super_detail = f" {C_GRAY}• scratch ~{scratch_gb:.2f} ГБ, свободно ~{free_gb:.2f} ГБ{C_RESET}"
+            else:
+                super_detail = f" {C_GRAY}• оба слота заполнены (свободно ~{free_gb:.2f} ГБ){C_RESET}"
     elif connected:
         parrot_badge = f"{C_GRAY}[ НЕ ПРОВЕРЕНО ]{C_RESET}"
         verifier_badge = f"{C_GRAY}[ НЕ ПРОВЕРЕНО ]{C_RESET}"
+        toggle_badge = f"{C_GRAY}[ НЕ ПРОВЕРЕНО ]{C_RESET}"
         super_badge = f"{C_GRAY}[ НЕ ПРОВЕРЕНО ]{C_RESET}"
+        super_detail = ""
         os_info = f"{C_GRAY}Нажмите [3] для теста{C_RESET}"
     else:
         parrot_badge = f"{C_GRAY}[ - ]{C_RESET}"
         verifier_badge = f"{C_GRAY}[ - ]{C_RESET}"
+        toggle_badge = f"{C_GRAY}[ - ]{C_RESET}"
         super_badge = f"{C_GRAY}[ - ]{C_RESET}"
+        super_detail = ""
 
     emu_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".emulator_state.json")
     emu_info = ""
@@ -352,8 +425,9 @@ def render_diagnostic_card(state):
         title_str = f"┌─ СТАТУС ({emu_info}) "
     else:
         title_str = "┌─ СТАТУС ПОДКЛЮЧЕНИЯ И ДИАГНОСТИКА "
-    dash_count = max(2, W - visible_len(title_str) - 1)
-    print(f"{C_CYAN}{title_str}{'─' * dash_count}┐{C_RESET}")
+    time_suffix = f" Обновлено: {time.strftime('%H:%M:%S')} ─┐"
+    dash_count = max(2, W - visible_len(title_str) - visible_len(time_suffix))
+    print(f"{C_CYAN}{title_str}{'─' * dash_count}{time_suffix}{C_RESET}")
 
     if W >= 74:
         # Two-column layout
@@ -387,20 +461,12 @@ def render_diagnostic_card(state):
         pad2 = " " * max(0, col2_w - visible_len(l3_c2))
         print(f"{C_CYAN}│{C_RESET} {l3_c1}{pad1}{l3_c2}{pad2} {C_CYAN}│{C_RESET}")
 
-        if connected and has_test and (t.get("super_badge") or t.get("selinux_badge")):
-            l4_c1 = fit_col(f"Память super:  {super_badge}", col1_w - 1) if t.get("super_badge") else ""
-            l4_c2 = fit_col(f"SELinux:     {t['selinux_badge']}", col2_w - 1) if t.get("selinux_badge") else ""
+        if connected and has_test:
+            l4_c1 = fit_col(f"SELinux:       {t.get('selinux_badge') or f'{C_GRAY}[ НЕ ПРОВЕРЕНО ]{C_RESET}'}", col1_w - 1)
+            l4_c2 = fit_col(f"ADB-Toggle:  {toggle_badge}", col2_w - 1)
             pad1 = " " * max(0, col1_w - visible_len(l4_c1))
             pad2 = " " * max(0, col2_w - visible_len(l4_c2))
             print(f"{C_CYAN}│{C_RESET} {l4_c1}{pad1}{l4_c2}{pad2} {C_CYAN}│{C_RESET}")
-        gmc_stat = t.get("gmc_status", "none") if (connected and has_test) else "none"
-        if gmc_stat == "installed":
-            p_gmc = pad_box_line(f"Прошивка GMC:  {C_YELLOW}[ УСТАНОВЛЕНА (com.logstas.myregion) ]{C_RESET}", inner)
-            print(f"{C_CYAN}│{C_RESET} {p_gmc} {C_CYAN}│{C_RESET}")
-        elif gmc_stat == "traces":
-            gmc_list = ", ".join((t.get("gmc_packages") or [])[:3])
-            p_gmc = pad_box_line(f"Прошивка GMC:  {C_YELLOW}[ СЛЕДЫ: {gmc_list} ]{C_RESET}", inner)
-            print(f"{C_CYAN}│{C_RESET} {p_gmc} {C_CYAN}│{C_RESET}")
         if connected and has_test and (t.get("maps_badge") or t.get("data_badge")):
             m_b = t.get("maps_badge") or f"{C_GRAY}нет данных{C_RESET}"
             d_b = t.get("data_badge") or f"{C_GRAY}нет данных{C_RESET}"
@@ -409,6 +475,17 @@ def render_diagnostic_card(state):
             pad1 = " " * max(0, col1_w - visible_len(l5_c1))
             pad2 = " " * max(0, col2_w - visible_len(l5_c2))
             print(f"{C_CYAN}│{C_RESET} {l5_c1}{pad1}{l5_c2}{pad2} {C_CYAN}│{C_RESET}")
+        if connected and has_test and t.get("super_badge"):
+            p_sup = pad_box_line(f"Память super:  {super_badge}{super_detail}", inner)
+            print(f"{C_CYAN}│{C_RESET} {p_sup} {C_CYAN}│{C_RESET}")
+        gmc_stat = t.get("gmc_status", "none") if (connected and has_test) else "none"
+        if gmc_stat == "installed":
+            p_gmc = pad_box_line(f"Прошивка GMC:  {C_YELLOW}[ УСТАНОВЛЕНА (com.logstas.myregion) ]{C_RESET}", inner)
+            print(f"{C_CYAN}│{C_RESET} {p_gmc} {C_CYAN}│{C_RESET}")
+        elif gmc_stat == "traces":
+            gmc_list = ", ".join((t.get("gmc_packages") or [])[:3])
+            p_gmc = pad_box_line(f"Прошивка GMC:  {C_YELLOW}[ СЛЕДЫ: {gmc_list} ]{C_RESET}", inner)
+            print(f"{C_CYAN}│{C_RESET} {p_gmc} {C_CYAN}│{C_RESET}")
     else:
         # Stacked layout for compact terminal
         def print_single(text):
@@ -421,19 +498,42 @@ def render_diagnostic_card(state):
         print_single(f"ОС ГУ:         {C_CYAN}{os_info}{C_RESET}")
         print_single(f"Защита Parrot: {parrot_badge}")
         print_single(f"Верификатор:   {verifier_badge}")
+        if connected and has_test:
+            if t.get("selinux_badge"):
+                print_single(f"SELinux/Сборка: {t['selinux_badge']}")
+            print_single(f"ADB-Toggle:    {toggle_badge}")
+        if connected and has_test and t.get("maps_badge"):
+            print_single(f"Карты /maps:   {t['maps_badge']}")
+        if connected and has_test and t.get("data_badge"):
+            print_single(f"Данные /data:  {t['data_badge']}")
         if connected and has_test and t.get("super_badge"):
-            print_single(f"Память super:  {super_badge}")
+            print_single(f"Память super:  {super_badge}{super_detail}")
         gmc_stat = t.get("gmc_status", "none") if (connected and has_test) else "none"
         if gmc_stat == "installed":
             print_single(f"Прошивка GMC:  {C_YELLOW}[ УСТАНОВЛЕНА ]{C_RESET}")
         elif gmc_stat == "traces":
             print_single(f"Прошивка GMC:  {C_YELLOW}[ СЛЕДЫ ]{C_RESET}")
-        if connected and has_test and t.get("selinux_badge"):
-            print_single(f"SELinux/Сборка: {t['selinux_badge']}")
-        if connected and has_test and t.get("maps_badge"):
-            print_single(f"Карты /maps:   {t['maps_badge']}")
-        if connected and has_test and t.get("data_badge"):
-            print_single(f"Данные /data:  {t['data_badge']}")
+
+    # Verdict line (1-glance answer: can I proceed?)
+    if t.get("state") == "multiple" or state.device_state == "multiple":
+        verdict_line = f"ВЕРДИКТ: {C_RED}Подключено несколько устройств — отключите телефон/планшет.{C_RESET}"
+    elif not connected:
+        verdict_line = f"ВЕРДИКТ: {C_YELLOW}Связи нет — подключите кабель (или откройте ADB через [1]).{C_RESET}"
+    elif not has_test:
+        verdict_line = f"ВЕРДИКТ: {C_CYAN}ГУ на связи — нажмите [3] для проверки состояния.{C_RESET}"
+    elif t.get("read_error"):
+        verdict_line = f"ВЕРДИКТ: {C_RED}Ошибка чтения ADB — проверьте кабель и повторите [3].{C_RESET}"
+    elif t.get("super_status") == "risk_virgin":
+        if t.get("parrot_status_desc") == "hardcoded":
+            verdict_line = f"ВЕРДИКТ: {C_YELLOW}ADB открыт — сначала обновитесь с флешки [F] или у ОД (2.2.0).{C_RESET}"
+        else:
+            verdict_line = f"ВЕРДИКТ: {C_YELLOW}Только базовый ГТ / APK — remount заблокирован (слот B пустой).{C_RESET}"
+    elif t.get("needs_unlock"):
+        verdict_line = f"ВЕРДИКТ: {C_CYAN}Нужна разблокировка — нажмите Enter / [1].{C_RESET}"
+    elif t.get("parrot_status_desc") == "hardcoded":
+        verdict_line = f"ВЕРДИКТ: {C_GREEN}Всё готово — можно открывать GeelyTune [1] или Parrot Trust [2].{C_RESET}"
+    else:
+        verdict_line = f"ВЕРДИКТ: {C_GREEN}Всё готово — можно открывать GeelyTune или магазин.{C_RESET}"
 
     # 4-stage transparent Roadmap
     prot_ok = connected and has_test and ((not t.get("parrot_locked")) or t.get("parrot_status_desc") == "hardcoded") and (not t.get("verifier_active"))
@@ -445,10 +545,14 @@ def render_diagnostic_card(state):
     s4 = f"{C_GREEN}[+] Готово{C_RESET}" if all_ok else f"{C_GRAY}[ ] Готово{C_RESET}"
     roadmap_line = f"Этап: {s1} -> {s2} -> {s3} -> {s4}"
     print(f"{C_CYAN}├{'─' * (W - 2)}┤{C_RESET}")
+    p_vd = pad_box_line(verdict_line, inner)
+    print(f"{C_CYAN}│{C_RESET} {p_vd} {C_CYAN}│{C_RESET}")
     p_rm = pad_box_line(roadmap_line, inner)
     print(f"{C_CYAN}│{C_RESET} {p_rm} {C_CYAN}│{C_RESET}")
 
     print(f"{C_CYAN}└{'─' * (W - 2)}┘{C_RESET}")
+    if sys.stdout.isatty():
+        time.sleep(0.02)
 
 
 def render_menu(state, classic_mode=False):
@@ -479,6 +583,7 @@ def render_menu(state, classic_mode=False):
         print(f"{C_CYAN}│{C_RESET} {p} {C_CYAN}│{C_RESET}")
 
     sound_badge = f"{C_GREEN}[ВКЛ]{C_RESET}" if is_sound_enabled() else f"{C_GRAY}[ВЫКЛ]{C_RESET}"
+    help_badge = f"{C_GREEN}[ВКЛ]{C_RESET}" if is_startup_help_enabled() else f"{C_GRAY}[ВЫКЛ]{C_RESET}"
 
     if connected and is_virgin:
         print_menu_item(f"{C_YELLOW}{C_BOLD}[!] Слот B пустой (0 ГБ): remount заблокирован во избежание «клуба 93%».{C_RESET}")
@@ -498,14 +603,14 @@ def render_menu(state, classic_mode=False):
                 print_menu_item(f"{C_WHITE}[3]{C_RESET} Перезапустить службу ADB")
         if t.get("eligible_fw2142"):
             print_menu_item(f"{C_CYAN}{C_BOLD}[F] Подготовка флешки с 2.1.4.2 (ссылка + пароль + проверка SHA256){C_RESET}")
-        print_menu_item(f"[S] Звук: {sound_badge}  |  [D] Диагностика (Только чтение)  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
+        print_menu_item(f"[S] Звук: {sound_badge}  |  [N] Автосправка: {help_badge}  |  [D] Диагностика  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
     elif connected and needs_unlock:
         print_menu_item(f"{C_GREEN}{C_BOLD}[Enter / 1] Завершить настройку автоматически (Снять защиту + Поставить ADB-Toggle){C_RESET}")
         print_menu_item(f"{C_WHITE}[2]{C_RESET} Проверить статус ГУ (Диагностика связи и блокировок)")
         print_menu_item(f"{C_WHITE}[3]{C_RESET} Перезапустить службу ADB / переподключить USB")
         if is_213:
             print_menu_item(f"{C_YELLOW}{C_BOLD}[T] Установить APK через Parrot Trust (для 2.1.3.x){C_RESET}")
-        print_menu_item(f"[S] Звук: {sound_badge}  |  [D] Диагностика (Только чтение)  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
+        print_menu_item(f"[S] Звук: {sound_badge}  |  [N] Автосправка: {help_badge}  |  [D] Диагностика  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
     elif connected:
         print_menu_item(f"{C_GREEN}{C_BOLD}[Enter / 1] Открыть GeelyTune в браузере (компоненты и помощник ГУ){C_RESET}")
         if is_213:
@@ -514,16 +619,18 @@ def render_menu(state, classic_mode=False):
             print_menu_item(f"{C_CYAN}{C_BOLD}[2] Открыть магазин EX5 Apps (очередь галочками и автоустановка){C_RESET}")
         print_menu_item(f"{C_WHITE}[3]{C_RESET} Проверить статус ГУ (Диагностика связи и блокировок)")
         print_menu_item(f"{C_WHITE}[4]{C_RESET} Перезапустить службу ADB")
-        print_menu_item(f"[S] Звук: {sound_badge}  |  [D] Диагностика (Только чтение)  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
+        print_menu_item(f"[S] Звук: {sound_badge}  |  [N] Автосправка: {help_badge}  |  [D] Диагностика  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
     else:
         print_menu_item(f"{C_GREEN}{C_BOLD}[1] Делаю впервые — порт закрыт с завода (Перемычка + Сброс + Настройка){C_RESET}")
         print_menu_item(f"{C_YELLOW}{C_BOLD}[2] ADB уже открывал раньше / после дилера — найти USB (Жду кабель){C_RESET}")
         print_menu_item(f"    {C_GRAY}(Проверьте, что в Toggle/ГТ не включён режим «Накопитель/Флешка»){C_RESET}")
         print_menu_item(f"{C_WHITE}[3]{C_RESET} Перезапустить службу ADB и поискать машину снова")
         print_menu_item(f"{C_WHITE}[4]{C_RESET} Открыть магазин EX5 Apps {C_GRAY}(просмотр каталога / подготовка очереди){C_RESET}")
-        print_menu_item(f"[S] Звук: {sound_badge}  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
+        print_menu_item(f"[S] Звук: {sound_badge}  |  [N] Автосправка: {help_badge}  |  [?] Справка  |  {C_GRAY}[0] Выход{C_RESET}")
 
     print(f"{C_CYAN}└{'─' * (W - 2)}┘{C_RESET}")
+    if sys.stdout.isatty():
+        time.sleep(0.02)
 
 
 def render_recent_logs(state, count=5):
@@ -561,6 +668,8 @@ def render_recent_logs(state, count=5):
                 print(f"{C_CYAN}│{C_RESET} {p} {C_CYAN}│{C_RESET}")
 
     print(f"{C_CYAN}└{'─' * (W - 2)}┘{C_RESET}")
+    if sys.stdout.isatty():
+        time.sleep(0.02)
 
 
 def print_error_card(err):
@@ -629,14 +738,182 @@ def flush_input_buffer():
         pass
 
 
+def _radar_bar(tick, width=12):
+    """Return crisp hacker scanner bar like [..>>>.......]."""
+    pos = tick % width
+    cells = ["."] * width
+    for off in range(3):
+        cells[(pos + off) % width] = ">"
+    return "[" + "".join(cells) + "]"
+
+
+def _render_phase_panel(title, state, elapsed_sec, W, anim_tick=0):
+    """Render sticky process status panel at the top of interactive tasks."""
+    inner = max(36, W - 4)
+    is_crit = getattr(state, "critical_section", False)
+    if is_crit:
+        col = f"{C_RED}{C_BOLD}" if (anim_tick % 4 < 2) else "\033[31m"
+        hdr_txt = "ЗАПИСЬ В ПАМЯТЬ ГУ — НЕ ВЫКЛЮЧАТЬ ПИТАНИЕ!"
+    else:
+        col = C_CYAN
+        hdr_txt = title.upper()
+    hdr = f"┌─ {hdr_txt} "
+    dashes = max(2, W - visible_len(hdr) - 1)
+    print(f"{col}{hdr}{'─' * dashes}┐{C_RESET}")
+
+    mins, secs = divmod(int(max(0, elapsed_sec)), 60)
+    phase_msg = state.status_message or title
+    eta_hint = "Обычно ~40–60 секунд (при ребуте экран гаснет — это норма)" if is_crit else "Нажмите Ctrl+C для отмены"
+    p1 = pad_box_line(f"Фаза:   {C_WHITE}{phase_msg}{C_RESET}", inner)
+    p2 = pad_box_line(f"Время:  {C_CYAN}{mins}:{secs:02d}{C_RESET}   |   {C_GRAY}{eta_hint}{C_RESET}", inner)
+    print(f"{col}│{C_RESET} {p1} {col}│{C_RESET}")
+    print(f"{col}│{C_RESET} {p2} {col}│{C_RESET}")
+    if is_crit:
+        p3 = pad_box_line(f"{C_RED}{C_BOLD}Важно:  НЕ выключайте питание авто и НЕ выдёргивайте USB-кабель!{C_RESET}", inner)
+        print(f"{col}│{C_RESET} {p3} {col}│{C_RESET}")
+    print(f"{col}└{'─' * (W - 2)}┘{C_RESET}\n")
+
+
+def _startup_help_marker_path():
+    cfg_base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    marker_dir = os.path.join(cfg_base, "GeelyUnlock") if os.name == "nt" else os.path.join(os.path.expanduser("~"), ".config", "geely_unlock")
+    return os.path.join(marker_dir, ".no_startup_help")
+
+
+def is_startup_help_enabled():
+    return not os.path.isfile(_startup_help_marker_path())
+
+
+def set_startup_help_enabled(enabled):
+    p = _startup_help_marker_path()
+    try:
+        if enabled:
+            if os.path.isfile(p):
+                os.remove(p)
+        else:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("disabled\n")
+    except Exception:
+        pass
+    return is_startup_help_enabled()
+
+
+def toggle_startup_help():
+    return set_startup_help_enabled(not is_startup_help_enabled())
+
+
+def prompt_first_run_help_choice():
+    """Show clean centered bold prompt at startup with pulsing red border: Enter -> Help, Esc -> Actions, N -> Disable."""
+    W = get_terminal_width()
+    inner = max(36, W - 4)
+    clear_screen()
+    flush_input_buffer()
+
+    def _draw_box(frame_col):
+        import io
+        buf = io.StringIO()
+        old_out = sys.stdout
+        sys.stdout = buf
+        try:
+            print_banner(W)
+            print("\n" * 3)
+            hdr_label = " СПРАВКА ПЕРЕД НАЧАЛОМ РАБОТЫ "
+            total_dashes = max(4, W - 2 - len(hdr_label))
+            d_left = total_dashes // 2
+            d_right = total_dashes - d_left
+            print(f"{frame_col}┌{'─' * d_left}{C_RED}{C_BOLD}{hdr_label}{C_RESET}{frame_col}{'─' * d_right}┐{C_RESET}")
+
+            def center_row(text):
+                vis = visible_len(text)
+                left = max(0, (inner - vis) // 2)
+                right = max(0, inner - vis - left)
+                print(f"{frame_col}│{C_RESET} {' ' * left}{text}{' ' * right} {frame_col}│{C_RESET}")
+
+            center_row("")
+            center_row(f"{C_WHITE}{C_BOLD}ЧИТАЕМ СПРАВКУ ИЛИ ПЕРЕХОДИМ К ДЕЙСТВИЯМ?{C_RESET}")
+            center_row("")
+            center_row(f"{C_GREEN}{C_BOLD}[ Enter ] — Открыть подробную справку{C_RESET}")
+            center_row(f"{C_YELLOW}{C_BOLD}[  Esc  ] — Перейти сразу к действиям{C_RESET}")
+            center_row(f"{C_RED}{C_BOLD}[   N   ] — Не показывать это окно (можно вернуть в меню по [N]){C_RESET}")
+            center_row("")
+            print(f"{frame_col}└{'─' * (W - 2)}┘{C_RESET}")
+        finally:
+            sys.stdout = old_out
+        rendered = buf.getvalue().replace("\n", "\033[K\n")
+        sys.stdout.write("\033[H" + rendered + "\033[K\033[J")
+        sys.stdout.flush()
+
+    if os.name == "nt":
+        import msvcrt
+        pulse = 0
+        last_flip = 0.0
+        while True:
+            now = time.time()
+            if now - last_flip >= 0.45:
+                last_flip = now
+                col = f"{C_RED}{C_BOLD}" if (pulse % 2 == 0) else "\033[31m"
+                _draw_box(col)
+                pulse += 1
+            if msvcrt.kbhit():
+                ch = msvcrt.getwch()
+                if ch in ("\r", "\n"):
+                    return True
+                if ch == "\x1b":
+                    return False
+                if ch.lower() in ("n", "т"):
+                    set_startup_help_enabled(False)
+                    return False
+                if ch in ("\x00", "\xe0") and msvcrt.kbhit():
+                    msvcrt.getwch()
+            time.sleep(0.05)
+    else:
+        _draw_box(f"{C_RED}{C_BOLD}")
+        ans = input(f"\n{C_CYAN}Нажмите Enter (Справка), 0 (К действиям) или N (Не показывать) > {C_RESET}").strip().lower()
+        if ans in ("n", "т"):
+            set_startup_help_enabled(False)
+            return False
+        return ans != "0"
+
+
+def _wait_or_enter(seconds, label):
+    """Wait up to `seconds` with live countdown, allowing instant skip on Enter."""
+    flush_input_buffer()
+    deadline = time.time() + seconds
+    last_rem = -1
+    while True:
+        rem = int(max(0, deadline - time.time()) + 0.99)
+        if rem != last_rem:
+            last_rem = rem
+            sys.stdout.write(f"\r{C_GRAY}{label} через {rem} сек (Enter — сразу)...   {C_RESET}")
+            sys.stdout.flush()
+        if time.time() >= deadline:
+            break
+        try:
+            if os.name == "nt":
+                import msvcrt
+                if msvcrt.kbhit():
+                    ch = msvcrt.getwch()
+                    if ch in ("\r", "\n"):
+                        break
+            else:
+                import select
+                if sys.stdin.isatty() and select.select([sys.stdin], [], [], 0)[0]:
+                    sys.stdin.readline()
+                    break
+        except Exception:
+            pass
+        time.sleep(0.1)
+    print()
+
+
 def run_interactive_task(state, task_fn, title="Выполнение операции", auto_continue=False):
     """Runs a background task while streaming live logs and an animated spinner adaptively."""
-    clear_screen()
-    print_banner()
     W = get_terminal_width()
-
-    print(f"\n{C_CYAN}{C_BOLD}[*] {title.upper()}{C_RESET}")
-    print(f"{C_GRAY}Нажмите Ctrl+C для прерывания в случае необходимости.{C_RESET}\n")
+    t0 = time.time()
+    clear_screen()
+    print_banner(W)
+    _render_phase_panel(title, state, 0, W)
 
     prev_t = getattr(state, "_active_worker", None)
     if prev_t is not None and prev_t.is_alive():
@@ -677,102 +954,151 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
     spinner_frames = ["-", "\\", "|", "/"]
     idx = 0
     last_log_count = len(state.logs)
+    start_log_idx = last_log_count
+    last_phase_sig = (getattr(state, "critical_section", False), state.status_message)
+    last_bucket = -1
+    ctrl_c_notice = None
+    ctrl_c_pressed = False
+
+    def _redraw_live_view(elapsed_s, frame_ch, anim_t):
+        import io
+        buf = io.StringIO()
+        old_out = sys.stdout
+        sys.stdout = buf
+        try:
+            print_banner(W)
+            _render_phase_panel(title, state, elapsed_s, W, anim_tick=anim_t)
+            recent_logs = state.logs[start_log_idx:][-6:]
+            for entry in recent_logs:
+                lvl = entry.get("level", "info")
+                col = {"cmd": C_CYAN, "success": C_GREEN, "warning": C_YELLOW, "error": C_RED, "info": C_WHITE}.get(lvl, C_WHITE)
+                raw_text = entry.get("formatted", entry.get("text", ""))
+                clean_text = ANSI_REGEX.sub("", raw_text)
+                for wl in textwrap.wrap(clean_text, width=max(40, W - 4), subsequent_indent="   "):
+                    print(f" {col}{wl}{C_RESET}")
+            mins_s, secs_s = divmod(int(max(0, elapsed_s)), 60)
+            st_txt = (state.status_message or "")[:max(10, W - 24)]
+            if ctrl_c_notice:
+                n_col, n_txt = ctrl_c_notice
+                print(f"\n {C_CYAN}[{frame_ch}] {mins_s}:{secs_s:02d}{C_RESET} {C_GRAY}{st_txt}{C_RESET}")
+                print(f"\n {n_col}{n_txt}{C_RESET}")
+            else:
+                print(f"\n {C_CYAN}[{frame_ch}] {mins_s}:{secs_s:02d}{C_RESET} {C_GRAY}{st_txt}{C_RESET}", end="")
+        finally:
+            sys.stdout = old_out
+        rendered = buf.getvalue().replace("\n", "\033[K\n")
+        sys.stdout.write("\033[H" + rendered + "\033[K\033[J")
+        sys.stdout.flush()
 
     try:
         while not worker_finished.is_set():
-            # Check for new logs
-            current_len = len(state.logs)
-            if current_len > last_log_count:
-                # Clear active spinner line before printing logs
-                if sys.stdout.isatty():
-                    sys.stdout.write("\r" + (" " * (W + 2)) + "\r")
-                    sys.stdout.flush()
-                for entry in state.logs[last_log_count:current_len]:
-                    lvl = entry.get("level", "info")
-                    col = {
-                        "cmd": C_CYAN,
-                        "success": C_GREEN,
-                        "warning": C_YELLOW,
-                        "error": C_RED,
-                        "info": C_WHITE
-                    }.get(lvl, C_WHITE)
+            try:
+                elapsed_now = time.time() - t0
+                cur_bucket = int(elapsed_now)
+                cur_phase_sig = (getattr(state, "critical_section", False), state.status_message, ctrl_c_notice)
+                current_len = len(state.logs)
+                confirm_payload = getattr(state, "_confirm_payload", None)
+                confirm_ev = getattr(state, "_confirm_event", None)
 
-                    raw_text = entry.get('formatted', entry.get('text', ''))
-                    clean_text = ANSI_REGEX.sub('', raw_text)
-                    for wrapped_line in textwrap.wrap(clean_text, width=max(40, W - 4), subsequent_indent="   "):
-                        print(f" {col}{wrapped_line}{C_RESET}")
-                last_log_count = current_len
-
-            confirm_payload = getattr(state, "_confirm_payload", None)
-            confirm_ev = getattr(state, "_confirm_event", None)
-            if confirm_payload is not None and confirm_ev is not None:
-                if sys.stdout.isatty():
-                    sys.stdout.write("\r" + (" " * (W + 2)) + "\r")
-                    sys.stdout.flush()
-                if len(confirm_payload) == 3:
-                    c_title, c_lines, expected_ans = confirm_payload
+                if sys.stdout.isatty() and confirm_payload is None:
+                    if cur_bucket != last_bucket or cur_phase_sig != last_phase_sig or current_len != last_log_count:
+                        last_bucket = cur_bucket
+                        last_phase_sig = cur_phase_sig
+                        last_log_count = current_len
+                        _redraw_live_view(elapsed_now, spinner_frames[idx % len(spinner_frames)], cur_bucket)
+                    elif ctrl_c_notice is None:
+                        sys.stdout.write(f"\r {C_CYAN}[{spinner_frames[idx % len(spinner_frames)]}]{C_RESET}")
+                        sys.stdout.flush()
                 else:
-                    c_title, c_lines = confirm_payload
-                    expected_ans = None
+                    if current_len > last_log_count:
+                        for entry in state.logs[last_log_count:current_len]:
+                            lvl = entry.get("level", "info")
+                            col = {"cmd": C_CYAN, "success": C_GREEN, "warning": C_YELLOW, "error": C_RED, "info": C_WHITE}.get(lvl, C_WHITE)
+                            raw_text = entry.get("formatted", entry.get("text", ""))
+                            clean_text = ANSI_REGEX.sub("", raw_text)
+                            for wl in textwrap.wrap(clean_text, width=max(40, W - 4), subsequent_indent="   "):
+                                print(f" {col}{wl}{C_RESET}")
+                        last_log_count = current_len
+                if confirm_payload is not None and confirm_ev is not None:
+                    if sys.stdout.isatty():
+                        sys.stdout.write("\r" + (" " * (W + 2)) + "\r")
+                        sys.stdout.flush()
+                    if len(confirm_payload) == 3:
+                        c_title, c_lines, expected_ans = confirm_payload
+                    else:
+                        c_title, c_lines = confirm_payload
+                        expected_ans = None
+                    play_sound("step")
+
+                    inner_box = max(36, W - 4)
+                    hdr = f"┌─ ⛔ {c_title} "
+                    dashes = max(2, W - visible_len(hdr) - 1)
+                    print(f"\n{C_RED}{C_BOLD}{hdr}{'─' * dashes}┐{C_RESET}")
+                    for ln in c_lines:
+                        for wl in textwrap.wrap(ln, width=inner_box, subsequent_indent="  "):
+                            p = pad_box_line(f"{C_WHITE}{wl}{C_RESET}", inner_box)
+                            print(f"{C_RED}│{C_RESET} {p} {C_RED}│{C_RESET}")
+                    print(f"{C_RED}├{'─' * (W - 2)}┤{C_RESET}")
+
+                    if expected_ans:
+                        q1 = pad_box_line(f"{C_GREEN}{C_BOLD}[Enter / 0] ОТМЕНА (безопасно — не трогать super/scratch){C_RESET}", inner_box)
+                        q2 = pad_box_line(f"{C_YELLOW}Чтобы всё равно сделать remount, ответьте на вопрос:{C_RESET}", inner_box)
+                        q3 = pad_box_line(f"{C_WHITE}Сколько ГБ сейчас заберёт scratch? (введите число из текста выше){C_RESET}", inner_box)
+                        print(f"{C_RED}│{C_RESET} {q1} {C_RED}│{C_RESET}")
+                        print(f"{C_RED}│{C_RESET} {q2} {C_RED}│{C_RESET}")
+                        print(f"{C_RED}│{C_RESET} {q3} {C_RED}│{C_RESET}")
+                        print(f"{C_RED}└{'─' * (W - 2)}┘{C_RESET}\n")
+                        try:
+                            ans = input(f" {C_CYAN}Введите число ГБ (или Enter для отмены) > {C_RESET}").strip()
+                        except (KeyboardInterrupt, EOFError):
+                            ans = ""
+                        norm_ans = ans.replace(",", ".")
+                        ok = (norm_ans == expected_ans)
+                        if not ok and ans == "1":
+                            print(f" {C_YELLOW}🛡️ Сработал предохранитель: нажатие «1» не подтверждает remount — отмена!{C_RESET}")
+                        state._confirm_result = ok
+                    else:
+                        p1 = pad_box_line(f"{C_YELLOW}[1]{C_RESET} Продолжить и выполнить remount (риск понятен)", inner_box)
+                        p0 = pad_box_line(f"{C_GREEN}[0]{C_RESET} Отмена — вернуться в меню (безопасно)", inner_box)
+                        print(f"{C_RED}│{C_RESET} {p1} {C_RED}│{C_RESET}")
+                        print(f"{C_RED}│{C_RESET} {p0} {C_RED}│{C_RESET}")
+                        print(f"{C_RED}└{'─' * (W - 2)}┘{C_RESET}\n")
+                        try:
+                            ans = input(f" {C_CYAN}Ваш выбор [0/1] > {C_RESET}").strip()
+                        except (KeyboardInterrupt, EOFError):
+                            ans = "0"
+                        state._confirm_result = (ans == "1")
+
+                    state._confirm_payload = None
+                    confirm_ev.set()
+                    continue
+
+                # Soft, musical sonar progress beacon every ~2.5 seconds (25 ticks * 0.1s)
+                if idx > 0 and idx % 25 == 0:
+                    play_sound("radar")
+
+                idx += 1
+                time.sleep(0.1)
+            except KeyboardInterrupt:
                 play_sound("step")
-
-                inner_box = max(36, W - 4)
-                hdr = f"┌─ ⛔ {c_title} "
-                dashes = max(2, W - visible_len(hdr) - 1)
-                print(f"\n{C_RED}{C_BOLD}{hdr}{'─' * dashes}┐{C_RESET}")
-                for ln in c_lines:
-                    for wl in textwrap.wrap(ln, width=inner_box, subsequent_indent="  "):
-                        p = pad_box_line(f"{C_WHITE}{wl}{C_RESET}", inner_box)
-                        print(f"{C_RED}│{C_RESET} {p} {C_RED}│{C_RESET}")
-                print(f"{C_RED}├{'─' * (W - 2)}┤{C_RESET}")
-
-                if expected_ans:
-                    q1 = pad_box_line(f"{C_GREEN}{C_BOLD}[Enter / 0] ОТМЕНА (безопасно — не трогать super/scratch){C_RESET}", inner_box)
-                    q2 = pad_box_line(f"{C_YELLOW}Чтобы всё равно сделать remount, ответьте на вопрос:{C_RESET}", inner_box)
-                    q3 = pad_box_line(f"{C_WHITE}Сколько ГБ сейчас заберёт scratch? (введите число из текста выше){C_RESET}", inner_box)
-                    print(f"{C_RED}│{C_RESET} {q1} {C_RED}│{C_RESET}")
-                    print(f"{C_RED}│{C_RESET} {q2} {C_RED}│{C_RESET}")
-                    print(f"{C_RED}│{C_RESET} {q3} {C_RED}│{C_RESET}")
-                    print(f"{C_RED}└{'─' * (W - 2)}┘{C_RESET}\n")
-                    try:
-                        ans = input(f" {C_CYAN}Введите число ГБ (или Enter для отмены) > {C_RESET}").strip()
-                    except (KeyboardInterrupt, EOFError):
-                        ans = ""
-                    norm_ans = ans.replace(",", ".")
-                    ok = (norm_ans == expected_ans)
-                    if not ok and ans == "1":
-                        print(f" {C_YELLOW}🛡️ Сработал предохранитель: нажатие «1» не подтверждает remount — отмена!{C_RESET}")
-                    state._confirm_result = ok
+                ctrl_c_pressed = True
+                if getattr(state, "critical_section", False):
+                    msg_c = "[!] Идёт запись в память ГУ — прерывать нельзя! Ожидаю безопасного завершения..."
+                    ctrl_c_notice = (C_RED, msg_c)
+                    if not sys.stdout.isatty():
+                        print(f"\n{C_RED}{msg_c}{C_RESET}")
                 else:
-                    p1 = pad_box_line(f"{C_YELLOW}[1]{C_RESET} Продолжить и выполнить remount (риск понятен)", inner_box)
-                    p0 = pad_box_line(f"{C_GREEN}[0]{C_RESET} Отмена — вернуться в меню (безопасно)", inner_box)
-                    print(f"{C_RED}│{C_RESET} {p1} {C_RED}│{C_RESET}")
-                    print(f"{C_RED}│{C_RESET} {p0} {C_RED}│{C_RESET}")
-                    print(f"{C_RED}└{'─' * (W - 2)}┘{C_RESET}\n")
-                    try:
-                        ans = input(f" {C_CYAN}Ваш выбор [0/1] > {C_RESET}").strip()
-                    except (KeyboardInterrupt, EOFError):
-                        ans = "0"
-                    state._confirm_result = (ans == "1")
+                    state.stop_worker = True
+                    if job_ev is not None:
+                        job_ev.set()
+                    msg_c = "[!] Запрошена отмена — ожидаю безопасного завершения текущей команды..."
+                    ctrl_c_notice = (C_YELLOW, msg_c)
+                    if not sys.stdout.isatty():
+                        print(f"\n{C_YELLOW}{msg_c}{C_RESET}")
+                last_bucket = -1
 
-                state._confirm_payload = None
-                confirm_ev.set()
-                continue
-
-            if sys.stdout.isatty():
-                frame = spinner_frames[idx % len(spinner_frames)]
-                status_text = state.status_message[:max(10, W - 14)]
-                spinner_line = f" {C_CYAN}[{frame}]{C_RESET} {C_GRAY}{status_text}{C_RESET}"
-                padding = " " * max(0, W - 2 - visible_len(spinner_line))
-                sys.stdout.write(f"\r{spinner_line}{padding}\r")
-                sys.stdout.flush()
-
-            # Soft, musical sonar progress beacon every ~2.5 seconds (25 ticks * 0.1s)
-            if idx > 0 and idx % 25 == 0:
-                play_sound("radar")
-
-            idx += 1
-            time.sleep(0.1)
+        if ctrl_c_pressed and state.status not in ("success", "error"):
+            state.status = "cancelled"
 
         # Clear spinner line completely
         if sys.stdout.isatty():
@@ -808,11 +1134,7 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
             play_sound("error")
             err = getattr(state, "last_error_details", None)
             if err and err.get("raw") == "blocked_club93_risk":
-                for sec in range(5, 0, -1):
-                    sys.stdout.write(f"\r{C_GRAY}Переход в меню через {sec} сек... {C_RESET}")
-                    sys.stdout.flush()
-                    time.sleep(1.0)
-                print()
+                _wait_or_enter(7, "Переход в меню")
                 return
             if err:
                 print_error_card(err)
@@ -844,11 +1166,7 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
         flush_input_buffer()
 
     if state.status == "success":
-        for sec in range(5, 0, -1):
-            sys.stdout.write(f"\r{C_GRAY}Готово — переход далее через {sec} сек... {C_RESET}")
-            sys.stdout.flush()
-            time.sleep(1.0)
-        print()
+        _wait_or_enter(7, "Готово — переход далее")
         return
 
     if state.status == "cancelled":
@@ -923,6 +1241,8 @@ def render_firmware_version_table(W=None):
     wrap_row("    Также на 2.2.0 добавили магазин и навигатор, но они могут пропадать из списка приложений.", C_GRAY)
     wrap_row("Таблица составлена по данным сообщества владельцев Geely EX5.", C_CYAN)
     print(f"{C_CYAN}└{'─' * (W - 2)}┘{C_RESET}")
+    if sys.stdout.isatty():
+        time.sleep(0.02)
 
 
 def render_help_screen():
@@ -945,6 +1265,8 @@ def render_help_screen():
 
     def box_bottom():
         print(f"{C_CYAN}└{'─' * (W - 2)}┘{C_RESET}")
+    if sys.stdout.isatty():
+        time.sleep(0.02)
 
     box_title("[1] СУТЬ ПРОГРАММЫ: ЧТО МЫ ДЕЛАЕМ С МАШИНОЙ?")
     box_line("Экран мультимедиа Geely — это обычный Android-планшет. Но с завода он", C_WHITE)
@@ -1053,8 +1375,9 @@ def render_help_screen():
     box_line("• Мы НЕ трогаем прошивку двигателя, тормозов, рулевого управления или подушек.", C_WHITE)
     box_line("• Перед каждым remount программа проверяет lpdump/super (safe_remount) и не даст случайно", C_GREEN)
     box_line("  разрезать пустой второй слот. Ручной снос scratch в программу НЕ добавляется (риск кирпича).", C_GREEN)
-    box_line("• ЗАПРЕТ: НИКОГДА не включайте обратно enable-verity после любых правок — это гарантированный", C_RED)
-    box_line("  кирпич до запуска USB (восстановление только через программатор ~$500)!", C_RED)
+    box_line("• Программа безопасна: она НИКОГДА не включает dm-verity обратно (этой команды здесь нет).", C_GREEN)
+    box_line("  Предупреждение для вас: не вводите adb enable-verity вручную, через чужие скрипты или", C_RED)
+    box_line("  по советам нейросетей — после любых правок ГУ это кирпич до старта USB (~$500)!", C_RED)
     box_line("• Системные разделы защищены: изменения накладываются через виртуальный слой (overlay).", C_WHITE)
     box_bottom()
 
@@ -1130,6 +1453,8 @@ def render_author_disclaimer(W=None):
 
     def box_bottom():
         print(f"{C_CYAN}└{'─' * (W - 2)}┘{C_RESET}")
+    if sys.stdout.isatty():
+        time.sleep(0.02)
 
     box_title("ВАЖНОЕ ОБРАЩЕНИЕ ОТ АВТОРА СБОРКИ (@leonkil318)")
     box_line("Сразу уточню: автором этих скриптов я не являюсь. В нашей ветке ADB за всё", C_WHITE)
@@ -1328,6 +1653,8 @@ def render_layers_inspector_view(res):
     if not res.get("ok"):
         row(f"{C_RED}[!] {res.get('error', 'Ошибка чтения')}{C_RESET}")
         print(f"{C_CYAN}└{'─' * (W - 2)}┘{C_RESET}")
+        if sys.stdout.isatty():
+            time.sleep(0.02)
         return
 
     b = res.get("bootctl", {})
@@ -1403,6 +1730,8 @@ def render_layers_inspector_view(res):
         row(f"  {C_GREEN}[+]{C_RESET} Разметка super в норме (scratch {res['scratch_gb']:.2f} GiB) — места под обновление 2.2.0 хватает.")
 
     print(f"{C_CYAN}└{'─' * (W - 2)}┘{C_RESET}")
+    if sys.stdout.isatty():
+        time.sleep(0.02)
 
 
 
