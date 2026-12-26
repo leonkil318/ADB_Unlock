@@ -253,7 +253,7 @@ def print_banner(W=None):
     top = f"{C_CYAN}╔" + ("═" * inner) + f"╗{C_RESET}"
     bot = f"{C_CYAN}╚" + ("═" * inner) + f"╝{C_RESET}"
 
-    t1 = "GEELY UNLOCK MASTER  v4.1"
+    t1 = "GEELY UNLOCK MASTER  v4.2"
     t2 = "Flyme Auto / Ecarx Service Terminal • EX5 EM-i / X80 / Universal"
 
     def center_line(text, color):
@@ -288,6 +288,9 @@ def render_diagnostic_card(state):
 
     if connected:
         adb_badge = f"{C_GREEN}[ АКТИВЕН ]{C_RESET}"
+    elif t.get("state") == "multiple" or state.device_state == "multiple":
+        adb_badge = f"{C_RED}[ НЕСКОЛЬКО УСТРОЙСТВ ]{C_RESET}"
+        os_info = f"{C_YELLOW}Отключите лишние телефоны/планшеты!{C_RESET}"
     elif t.get("state") == "unauthorized":
         adb_badge = f"{C_YELLOW}[ ТРЕБУЕТ ДОПУСК ]{C_RESET}"
     else:
@@ -611,6 +614,21 @@ def print_error_card(err):
     print(f"{C_RED}└{'─' * (W - 2)}┘{C_RESET}")
 
 
+def flush_input_buffer():
+    """Discard any keypresses buffered while a background task/spinner was running."""
+    try:
+        if os.name == "nt":
+            import msvcrt
+            while msvcrt.kbhit():
+                msvcrt.getwch()
+        else:
+            import termios
+            if sys.stdin.isatty():
+                termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
+    except Exception:
+        pass
+
+
 def run_interactive_task(state, task_fn, title="Выполнение операции", auto_continue=False):
     """Runs a background task while streaming live logs and an animated spinner adaptively."""
     clear_screen()
@@ -629,7 +647,11 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
             print_error_card(state.last_error_details)
             return
 
-    state.stop_worker = False
+    if hasattr(state, "begin_job"):
+        _, job_ev = state.begin_job()
+    else:
+        state.stop_worker = False
+        job_ev = None
     state.status = "running"
     state.last_error_details = None
     state._in_interactive_task = True
@@ -799,14 +821,27 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
                 print(f"\n{C_RED}{C_BOLD}[!] ПРОИЗОШЛА ОШИБКА: {title}{C_RESET}")
 
     except KeyboardInterrupt:
-        state.stop_worker = True
-        state.status = "cancelled"
-        state.log("Операция прервана пользователем (Ctrl+C).", "warning")
         play_sound("step")
-        print(f"\n\n{C_YELLOW}[!] Операция прервана пользователем — ожидаю остановку потока...{C_RESET}")
-        t.join(timeout=3.0)
+        if getattr(state, "critical_section", False):
+            print(f"\n\n{C_RED}[!] Идёт запись в память ГУ — прерывать нельзя! Ожидаю безопасного завершения...{C_RESET}")
+        else:
+            state.stop_worker = True
+            if job_ev is not None:
+                job_ev.set()
+            print(f"\n\n{C_YELLOW}[!] Запрошена отмена — ожидаю безопасного завершения текущей команды...{C_RESET}")
+        while t.is_alive():
+            try:
+                t.join(timeout=0.2)
+            except KeyboardInterrupt:
+                if getattr(state, "critical_section", False):
+                    print(f"{C_RED}[!] Операция записи ещё идёт — дождитесь окончания!{C_RESET}")
+        if state.status not in ("success", "error"):
+            state.status = "cancelled"
+        if state.status == "cancelled":
+            state.log("Операция прервана пользователем (Ctrl+C).", "warning")
     finally:
         state._in_interactive_task = False
+        flush_input_buffer()
 
     if state.status == "success":
         for sec in range(5, 0, -1):

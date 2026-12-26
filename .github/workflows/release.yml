@@ -46,6 +46,10 @@ jobs:
           python-version: ${{ matrix.py-ver }}
           architecture: ${{ matrix.py-arch }}
 
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+        shell: bash
+
       - name: Install PyInstaller
         run: |
           if [ "${{ matrix.py-ver }}" = "3.8" ]; then
@@ -161,7 +165,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*
-          tag_name: ${{ github.ref_name == 'main' && 'v4.1' || github.ref_name }}
+          tag_name: ${{ github.ref_name == 'main' && 'v4.2' || github.ref_name }}
           name: Geely Unlock Master (${{ github.ref_name }})
           draft: false
           prerelease: false
@@ -180,12 +184,12 @@ jobs:
 
             ---
 
-            #### ✨ Что нового в `v4.1`:
-            * **Встроенный режим диагностики `[D]` / `--diag` (Только чтение):** заменил отдельный `GeelyDiag_ReadOnly.zip` — сбор обезличенного `GeelyDiag_Anon_*.zip` (по белому списку, без ПД) в 1 клик.
-            * **Инспектор системы и готовности к дилеру:** понятным языком показывает активную и предыдущую прошивки, статус слотов A/B, состояние `dm-verity`, разметку `super` / `scratch` и чек-лист перед визитом к ОД.
-            * **Индикатор `SELinux / Сборка` и платформы ГУ:** сразу видны `SELinux`, тип сборки и платформа (`p145_eu • EM-i/X80` или `e245_eu • EV`).
-            * **Встроенный тренажёр + жёсткая защита `safe_remount()` (default-deny):** полная симуляция без авто и строгая блокировка `remount` при пустом слоте B или ошибке чтения `lpdump`.
-            * **Пакетная очередь для магазина EX5 Apps** + **авто-лечение `ADB gadget` в Windows (`pnputil`)**.
+            #### ✨ Что нового в `v4.2`:
+            * **«Липкая» защита от дурака во время записи (`Ctrl+C` и буфер ввода):** при записи в ГУ интерфейс ждёт безопасного завершения команды (не отпуская даже по повторному `Ctrl+C`) и очищает буфер клавиатуры перед возвратом в меню.
+            * **Новый адрес GeelyTune (`https://install.geelytune.ru/`)** и честная финальная проверка разблокировки (`ADB-Toggle` + `Parrot` + `AutoInstallVerifier`).
+            * **Безопасная отмена в магазине EX5 Apps:** дожидается завершения потока и очищает `.part`-файлы.
+            * **Усиленная защита `safe_remount()` (default-deny):** блокирует `remount` при пустом слоте B, ошибке `lpdump` или неполных размерах слотов, плюс строгая проверка ошибок чтения ADB и нескольких устройств.
+            * **Встроенный режим диагностики `[D]` / `--diag` (Только чтение)** и **встроенный тренажёр**.
 
   build_macos:
     name: Build macOS (parallel, non-blocking)
@@ -203,6 +207,10 @@ jobs:
         with:
           python-version: '3.11'
           architecture: 'x64'
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+        shell: bash
 
       - name: Install PyInstaller
         run: pip install pyinstaller
@@ -259,4 +267,4 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist_macos/GeelyUnlock-macOS
-          tag_name: ${{ github.ref_name == 'main' && 'v4.1' || github.ref_name }}
+          tag_name: ${{ github.ref_name == 'main' && 'v4.2' || github.ref_name }}

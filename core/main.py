@@ -441,8 +441,9 @@ def handle_ex5apps_proxy_session():
             print(f"{C_YELLOW}[!] Внимание: сейчас ещё идёт установка очереди ({snap.get('message')}).{C_RESET}")
             conf = safe_input(f"{C_CYAN}Остановить очередь и выйти в меню? [1 - Ждать завершения, 0 - Остановить и выйти] > {C_RESET}", default="1").strip()
             if conf == "0":
+                print(f"{C_YELLOW}Ожидаю безопасного завершения текущей операции в магазине...{C_RESET}")
                 QUEUE_MGR.request_cancel()
-                time.sleep(0.5)
+                QUEUE_MGR.wait_idle(timeout=None)
                 break
             continue
         break
@@ -717,6 +718,16 @@ def main():
         choice = safe_input(prompt_str, default="").strip()
         clow = choice.lower()
 
+        if STATE.is_busy():
+            print(f"\n{C_YELLOW}[!] Предыдущая операция ещё завершается — ожидаю...{C_RESET}")
+            w = getattr(STATE, "_active_worker", None)
+            while w is not None and w.is_alive():
+                try:
+                    w.join(timeout=0.2)
+                except KeyboardInterrupt:
+                    pass
+            continue
+
         if clow in ["t", "е", "trust"] and connected and is_213 and not is_virgin:
             play_sound("step")
             run_parrot_trust_wizard()
@@ -740,6 +751,12 @@ def main():
             continue
         elif clow in ["0", "q", "exit", "quit"]:
             play_sound("step")
+            w = getattr(STATE, "_active_worker", None)
+            if w is not None and w.is_alive():
+                STATE.stop_worker = True
+                if hasattr(STATE, "cancel_event"):
+                    STATE.cancel_event.set()
+                w.join(timeout=10.0)
             stop_adb_server()
             render_exit_screen(seconds=2)
             break

@@ -212,12 +212,16 @@ class _QueueManager:
                 return False, "Нет корректных приложений в списке"
             self.status = "running"
             self.cancel_requested = False
+            self._cancel_ev = threading.Event()
+            self._dl_threads = []
             self.adb_paused = False
             self.started_at = time.time()
             self.finished_at = 0.0
             self.message = "Подготовка к скачиванию и установке..."
             self.items = validated
-        t = threading.Thread(target=self._run_worker, daemon=True)
+            cancel_ev = self._cancel_ev
+        t = threading.Thread(target=self._run_worker, args=(cancel_ev,), daemon=True)
+        self._worker_thread = t
         t.start()
         return True, "OK"
 
@@ -225,7 +229,32 @@ class _QueueManager:
         with self.lock:
             if self.status == "running":
                 self.cancel_requested = True
+                if getattr(self, "_cancel_ev", None) is not None:
+                    self._cancel_ev.set()
                 self.message = "Остановка после завершения текущего приложения..."
+
+    def wait_idle(self, timeout=None):
+        threads = []
+        wt = getattr(self, "_worker_thread", None)
+        if wt is not None:
+            threads.append(wt)
+        threads.extend(list(getattr(self, "_dl_threads", []) or []))
+        if not threads:
+            return True
+        if timeout is None:
+            for th in threads:
+                while th.is_alive():
+                    try:
+                        th.join(timeout=0.3)
+                    except KeyboardInterrupt:
+                        pass
+            return True
+        deadline = time.time() + timeout
+        for th in threads:
+            rem = max(0.0, deadline - time.time())
+            if th.is_alive():
+                th.join(timeout=rem)
+        return all(not th.is_alive() for th in threads)
 
     def _update_item(self, idx, **kwargs):
         with self.lock:
@@ -243,8 +272,11 @@ class _QueueManager:
         data = json.loads(m.group(1))
         return data
 
-    def _download_apk_verified(self, idx, app_id):
+    def _download_apk_verified(self, idx, app_id, cancel_ev=None):
         """Downloads APK to temp .part file with Content-Length & ZIP verification and 3 retries."""
+        def _is_cancelled():
+            return self.cancel_requested or (cancel_ev is not None and cancel_ev.is_set())
+
         meta = self._fetch_app_meta(app_id)
         apk_rel = str(meta.get("apk_url") or f"/apps/{app_id}/base.apk")
         if apk_rel.startswith("http"):
@@ -264,7 +296,7 @@ class _QueueManager:
         final_path = os.path.join(tmp_dir, f"geely_ex5app_{app_id}.apk")
 
         for attempt in range(1, 4):
-            if self.cancel_requested:
+            if _is_cancelled():
                 try:
                     if os.path.exists(part_path):
                         os.remove(part_path)
@@ -284,8 +316,8 @@ class _QueueManager:
                 last_ui = dl_t0
                 with open(part_path, "wb") as f:
                     while True:
-                        if self.cancel_requested:
-                            return None, "Отменено пользователем"
+                        if _is_cancelled():
+                            break
                         chunk = resp.read(65536)
                         if not chunk:
                             break
@@ -304,6 +336,9 @@ class _QueueManager:
                                 self._update_item(idx, progress=pct, detail=f"Скачивание {pct}% • {rec_mb:.1f}/{exp_mb:.1f} МБ • {spd_str}")
                             else:
                                 self._update_item(idx, progress=50, detail=f"Скачивание {rec_mb:.1f} МБ • {spd_str}")
+
+                if _is_cancelled():
+                    return None, "Отменено пользователем"
 
                 if expected > 0 and received != expected:
                     raise IOError(f"Неполный файл: {received} из {expected} байт")
@@ -326,6 +361,12 @@ class _QueueManager:
                     time.sleep(3)
                 else:
                     return None, f"Ошибка скачивания: {e}"
+            finally:
+                if os.path.isfile(part_path):
+                    try:
+                        os.remove(part_path)
+                    except Exception:
+                        pass
         return None, "Не удалось скачать"
 
     def _wait_for_adb_online(self, idx):
@@ -352,7 +393,9 @@ class _QueueManager:
             time.sleep(2.5)
         return False
 
-    def _run_worker(self):
+    def _run_worker(self, cancel_ev=None):
+        if cancel_ev is None:
+            cancel_ev = threading.Event()
         total = len(self.items)
         # Prepare HU verifiers once before queue
         if self._wait_for_adb_online(0):
@@ -367,17 +410,19 @@ class _QueueManager:
 
         def dl_task(idx, app_id):
             with sem:
-                if self.cancel_requested:
+                if cancel_ev.is_set() or self.cancel_requested:
                     download_results[idx] = (None, "Отменено")
                 else:
-                    download_results[idx] = self._download_apk_verified(idx, app_id)
+                    download_results[idx] = self._download_apk_verified(idx, app_id, cancel_ev=cancel_ev)
                 download_events[idx].set()
 
         dl_threads = []
         for i in range(total):
             t = threading.Thread(target=dl_task, args=(i, self.items[i]["id"]), daemon=True)
-            t.start()
             dl_threads.append(t)
+        self._dl_threads = dl_threads
+        for t in dl_threads:
+            t.start()
 
         for i in range(total):
             if self.cancel_requested:

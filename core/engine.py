@@ -159,7 +159,7 @@ def humanize_adb_error(raw_err, context=""):
         "no devices/emulators found", "no devices", "device not found",
         "failed to get feature set", "device 'null' not found", "error: closed",
         "device offline"
-    ]):
+    ]) or re.search(r"device\s+['\"][^'\"]+['\"]\s+not found", raw_lower):
         title = "Автомобиль (ГУ) не обнаружен через USB"
         reason = "Компьютер не видит мультимедийную систему автомобиля: кабель не подключён, порт USB не переподключился после перезагрузки либо отладка ADB ещё не активирована."
         steps = [
@@ -308,6 +308,10 @@ class AppState:
         self.last_test = None
         self.logs = []
         self.stop_worker = False
+        self._critical_depth = 0
+        self.job_id = 0
+        self.cancel_event = threading.Event()
+        self._active_worker = None
         self._in_interactive_task = False
         self._confirm_event = None
         self._confirm_payload = None
@@ -402,8 +406,50 @@ class AppState:
             self.error_raw = details["raw"]
         self.log(final_title, level="error")
 
+    @property
+    def critical_section(self):
+        return self._critical_depth > 0
+
+    @critical_section.setter
+    def critical_section(self, val):
+        with self.lock:
+            self._critical_depth = 1 if val else 0
+
+    def enter_critical(self):
+        with self.lock:
+            self._critical_depth += 1
+
+    def exit_critical(self):
+        with self.lock:
+            self._critical_depth = max(0, self._critical_depth - 1)
+
+    def critical_guard(self):
+        import contextlib
+        @contextlib.contextmanager
+        def _cm():
+            self.enter_critical()
+            try:
+                yield
+            finally:
+                self.exit_critical()
+        return _cm()
+
+    def is_busy(self):
+        w = getattr(self, "_active_worker", None)
+        return bool(w is not None and w.is_alive())
+
+    def begin_job(self):
+        with self.lock:
+            self.job_id += 1
+            self.cancel_event = threading.Event()
+            self.stop_worker = False
+            self._critical_depth = 0
+            return self.job_id, self.cancel_event
+
     def set_status(self, status, message, step=None):
         with self.lock:
+            if self.status == "cancelled" and self.cancel_event.is_set() and status in ("success", "working"):
+                return
             self.status = status
             self.status_message = message
             if status != "error":
@@ -1213,7 +1259,7 @@ def test_adb_connection():
         os_info = f"{inc_ver} • {fw_family}" if inc_ver else fw_family
 
     # 4b. Check SELinux mode & build type (works even without root)
-    _, sec_out, _ = run_adb(
+    rc_sec, sec_out, err_sec = run_adb(
         ["shell", "echo selinux=$(getenforce 2>/dev/null); echo btype=$(getprop ro.build.type); echo dbg=$(getprop ro.debuggable)"],
         timeout=4,
     )
@@ -1252,17 +1298,22 @@ def test_adb_connection():
             STATE.log("🔓 Системный верификатор AutoInstallVerifier: ОТКЛЮЧЕН или отсутствует", "success")
 
     # 6. Check toggle app and GMC package markers (check both user 10 driver profile and all users)
-    _, toggle_u10, _ = run_adb(["shell", "pm", "list", "packages", "--user", "10"], timeout=5)
-    _, toggle_all, _ = run_adb(["shell", "pm", "list", "packages", "-u"], timeout=5)
+    rc_u10, toggle_u10, err_u10 = run_adb(["shell", "pm", "list", "packages", "--user", "10"], timeout=5)
+    rc_all, toggle_all, err_all = run_adb(["shell", "pm", "list", "packages", "-u"], timeout=5)
+    pkg_read_err = (rc_u10 != 0 and rc_all != 0)
     toggle_out = f"{toggle_u10 or ''}\n{toggle_all or ''}"
     toggle_fb = ""
-    if not toggle_out.strip():
-        _, toggle_fb, _ = run_adb(["shell", "pm", "list", "packages"], timeout=5)
+    if not pkg_read_err and not toggle_out.strip():
+        rc_fb, toggle_fb, _ = run_adb(["shell", "pm", "list", "packages"], timeout=5)
+        if rc_fb != 0:
+            pkg_read_err = True
         toggle_out = toggle_fb
-    toggle_installed = any(pkg in toggle_out for pkg in ["com.yahooeu2k.ex5.adbtoggle", "com.geely.adbtoggle", "adbtoggle", "geelyadbtoggle"])
-    gt_installed = "dev.mertsalov.geelytune" in toggle_out
-    gmb_pkg_installed = "dev.mertsalov.geelymediabridge" in toggle_out
-    if toggle_installed:
+    toggle_installed = (not pkg_read_err) and any(pkg in toggle_out for pkg in ["com.yahooeu2k.ex5.adbtoggle", "com.geely.adbtoggle", "adbtoggle", "geelyadbtoggle"])
+    gt_installed = (not pkg_read_err) and ("dev.mertsalov.geelytune" in toggle_out)
+    gmb_pkg_installed = (not pkg_read_err) and ("dev.mertsalov.geelymediabridge" in toggle_out)
+    if pkg_read_err:
+        STATE.log("⚠️ Не удалось прочитать список пакетов (сбой связи ADB).", "warning")
+    elif toggle_installed:
         STATE.log("📱 Приложение переключателя ADB-Toggle: уже установлено на ГУ", "info")
     else:
         STATE.log("📱 Приложение переключателя ADB-Toggle: не найдено (будет установлено при необходимости)", "info")
@@ -1412,11 +1463,11 @@ def test_adb_connection():
     if part_parts:
         STATE.log(f"Разделы: {' • '.join(part_parts)}", "info")
 
-    read_error = parrot_read_err or verifier_read_err
+    read_error = parrot_read_err or verifier_read_err or pkg_read_err or (rc_sec != 0)
     needs_unlock = read_error or (parrot_locked and parrot_status_desc != "hardcoded") or verifier_active or not toggle_installed
     if read_error:
         recommendation = "retry_diag"
-        err_detail = (err_p1 or err_pdir or err_pm or "device offline").strip()
+        err_detail = (err_p1 or err_pdir or err_pm or err_u10 or err_all or err_sec or "device offline").strip()
         STATE.log("⚠️ ВЕРДИКТ: Диагностика неполная (сбой связи ADB при чтении) — повторите проверку!", "error")
         STATE.set_error(
             "Диагностика неполная (сбой связи ADB)",
@@ -1782,7 +1833,7 @@ def safe_remount(timeout=15):
             raw="blocked_club93_risk",
         )
         return False, -1, "", "blocked_club93_risk"
-    elif rc_lp == 0 and info["super_bytes"] > 0 and info["slot_a_bytes"] > 0 and info["slot_b_bytes"] > 0:
+    elif rc_lp == 0 and info["super_bytes"] > 0 and info["slot_a_bytes"] >= (1024 ** 3) and info["slot_b_bytes"] >= (1024 ** 3):
         gb = 1024 ** 3
         STATE.log(
             f"ℹ️ Проверка super: оба слота заполнены (свободно {info['free_bytes'] / gb:.2f} ГБ), "
@@ -1803,12 +1854,19 @@ def safe_remount(timeout=15):
         )
         return False, -1, "", "unknown_super_layout"
 
-    code_rem, out_rem, err_rem = run_adb(["remount"], timeout=timeout)
+    with STATE.critical_guard():
+        code_rem, out_rem, err_rem = run_adb(["remount"], timeout=timeout)
     return True, code_rem, out_rem, err_rem
 
 
 def worker_unlock_and_install():
     """Executes unlock-hu.sh and installs Geely-ADB-Toggle apk."""
+    with STATE.critical_guard():
+        _worker_unlock_and_install_impl()
+
+
+def _worker_unlock_and_install_impl():
+    """Internal implementation of worker_unlock_and_install inside critical_section."""
     STATE.set_status("working", "Снятие ограничений установки и настройка системы...", 4)
     unlock_script = get_resource_path("unlock-hu.sh")
     apk_file = get_resource_path("Geely-ADB-Toggle-1.1.0.apk")
@@ -2050,44 +2108,81 @@ def worker_unlock_and_install():
     else:
         STATE.log("APK-файл переключателя не найден в папке core, пропускаем установку переключателя", "warning")
 
-    # Post-unlock verification
+    # Post-unlock verification (must prove all protections are off and toggle is installed)
     STATE.log("🔍 Проверка итогового статуса системы авто...", "cmd")
-    _, parrot_check, _ = run_adb(["shell", "getprop", "ro.vendor.ecarx.app_verify"], timeout=5)
-    _, pm_check, _ = run_adb(["shell", "pm", "list", "packages", "-e"], timeout=5)
-    final_parrot_locked = (parrot_check.strip().lower() == "true")
+    rc_p, parrot_check, err_p = run_adb(["shell", "getprop", "ro.vendor.ecarx.app_verify"], timeout=5)
+    rc_pm, pm_check, err_pm = run_adb(["shell", "pm", "list", "packages", "-e"], timeout=5)
+    if rc_p != 0 or rc_pm != 0:
+        err_raw = (err_p or err_pm or "device offline").strip()
+        STATE.set_error(
+            "Не удалось проверить итог разблокировки",
+            "Во время финальной проверки связь по ADB прервалась. Нельзя подтвердить, что защита снята.",
+            ["Проверьте кабель USB и запустите проверку статуса ГУ (пункт [3])."],
+            raw=err_raw,
+        )
+        return
+
+    p_val = (parrot_check or "").strip().lower()
+    final_parrot_locked = (p_val == "true")
     final_verifier_active = "com.ecarx.xsfinstallverifier" in (pm_check or "")
 
     if not final_parrot_locked:
         STATE.log("🔓 Защита Parrot certificates: ВЫКЛЮЧЕНА / НЕ ТРЕБУЕТСЯ (установка APK разрешена)", "success")
+    else:
+        STATE.log("🔒 Защита Parrot certificates: ВСЁ ЕЩЁ ВКЛЮЧЕНА!", "error")
     if not final_verifier_active:
         STATE.log("🔓 Системный верификатор AutoInstallVerifier: ОТКЛЮЧЕН", "success")
+    else:
+        STATE.log("🔒 Системный верификатор AutoInstallVerifier: ВСЁ ЕЩЁ АКТИВЕН!", "error")
 
-    # Update STATE.last_test so UI reflects unlocked status
+    all_verified_ok = (not final_parrot_locked) and (not final_verifier_active) and bool(toggle_ok)
+
+    # Update STATE.last_test so UI reflects actual verified status
+    p_desc = "disabled" if p_val == "false" else ("absent" if not p_val else "locked")
     if STATE.last_test and isinstance(STATE.last_test, dict):
         STATE.last_test["parrot_locked"] = final_parrot_locked
-        STATE.last_test["parrot_status_desc"] = "disabled" if parrot_check.strip().lower() == "false" else ("absent" if not parrot_check.strip() else "locked")
+        STATE.last_test["parrot_status_desc"] = p_desc
         STATE.last_test["verifier_active"] = final_verifier_active
-        STATE.last_test["toggle_installed"] = toggle_ok
-        STATE.last_test["needs_unlock"] = False
-        STATE.last_test["recommendation"] = "ready"
-        STATE.last_test["message"] = "ГУ полностью разблокировано!"
+        STATE.last_test["toggle_installed"] = bool(toggle_ok)
+        STATE.last_test["needs_unlock"] = not all_verified_ok
+        STATE.last_test["recommendation"] = "ready" if all_verified_ok else "quick_unlock"
+        STATE.last_test["message"] = "ГУ полностью разблокировано!" if all_verified_ok else "ADB открыт, но настройка выполнена не полностью"
     else:
         STATE.last_test = {
             "ok": True,
             "connected": True,
             "serial": mask_serial(STATE.device_serial),
             "model": "Geely Head Unit",
-            "firmware": (STATE.last_test.get("os_info") or "ОС Android") if STATE.last_test else "ОС Android",
-            "os_info": (STATE.last_test.get("os_info") or "ОС Android") if STATE.last_test else "ОС Android",
+            "firmware": "ОС Android",
+            "os_info": "ОС Android",
             "root_ok": True,
             "parrot_locked": final_parrot_locked,
-            "parrot_status_desc": "absent" if not parrot_check.strip() else "disabled",
+            "parrot_status_desc": p_desc,
             "verifier_active": final_verifier_active,
-            "toggle_installed": toggle_ok,
-            "needs_unlock": False,
-            "recommendation": "ready",
-            "message": "ГУ полностью разблокировано!"
+            "toggle_installed": bool(toggle_ok),
+            "needs_unlock": not all_verified_ok,
+            "recommendation": "ready" if all_verified_ok else "quick_unlock",
+            "message": "ГУ полностью разблокировано!" if all_verified_ok else "ADB открыт, но настройка выполнена не полностью"
         }
+
+    if not all_verified_ok:
+        missing = []
+        if final_parrot_locked:
+            missing.append("защита Parrot (app_verify=true) не выключилась")
+        if final_verifier_active:
+            missing.append("верификатор AutoInstallVerifier всё ещё активен")
+        if not toggle_ok:
+            missing.append("переключатель Geely-ADB-Toggle не установился")
+        STATE.set_error(
+            "ADB открыт, но настройка выполнена не полностью",
+            f"При проверке обнаружено: {', '.join(missing)}.",
+            [
+                "Повторите экспресс-настройку из главного меню (Пункт [1]) или проверьте статус (Пункт [2]).",
+                "Если не встал только ADB-Toggle — его можно поставить позже или переустановить через меню.",
+            ],
+            raw="; ".join(missing),
+        )
+        return
 
     STATE.set_status("success", "Поздравляем! Разблокировка полностью завершена!", 5)
     STATE.log("🏆 ВСЕ ЭТАПЫ РАЗБЛОКИРОВКИ ВЫПОЛНЕНЫ! Ограничения сняты: ставьте компоненты GeelyTune, свои APK или приложения с https://ex5app.wingie.ru/ (от @wingus).", "success")
@@ -2170,6 +2265,12 @@ def worker_install_via_parrot_trust(apk_path, app_name=None):
     pushing it into /system/etc/security/parrot/<name>.x509.pem, rebooting HU,
     and installing the package.
     """
+    with STATE.critical_guard():
+        _worker_install_via_parrot_trust_impl(apk_path, app_name=app_name)
+
+
+def _worker_install_via_parrot_trust_impl(apk_path, app_name=None):
+    """Internal implementation of worker_install_via_parrot_trust inside critical_section."""
     import re
 
     if not os.path.isfile(apk_path):
@@ -2200,11 +2301,9 @@ def worker_install_via_parrot_trust(apk_path, app_name=None):
     except Exception:
         _der_bytes = b""
     _cert_sha256 = _hl.sha256(_der_bytes).hexdigest().lower() if _der_bytes else ""
-    # Known AOSP testkey SHA-256 + DER subject substring check
+    # Known AOSP testkey SHA-256 (strict hash comparison only)
     _AOSP_TESTKEY_SHA256 = {"a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"}
-    is_public = (_cert_sha256 in _AOSP_TESTKEY_SHA256) or (
-        b"android@android.com" in _der_bytes or b"Android Open Source Project" in _der_bytes
-    )
+    is_public = bool(_cert_sha256 and _cert_sha256 in _AOSP_TESTKEY_SHA256)
     already_trusted = False
     if not is_public:
         c_cat, cur_pem, _ = run_adb(["shell", f"cat '{target_pem}' 2>/dev/null"], timeout=5)
