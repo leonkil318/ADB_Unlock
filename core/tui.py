@@ -251,6 +251,29 @@ def clear_screen():
         sys.stdout.flush()
 
 
+def set_console_close_enabled(enabled: bool):
+    """Enables or disables the Windows console [X] close button via WinAPI."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        user32 = ctypes.windll.user32
+        hwnd = kernel32.GetConsoleWindow()
+        if not hwnd:
+            return
+        if enabled:
+            user32.GetSystemMenu(hwnd, True)
+        else:
+            h_menu = user32.GetSystemMenu(hwnd, False)
+            if h_menu:
+                # SC_CLOSE = 0xF060, MF_BYCOMMAND = 0x0000
+                user32.DeleteMenu(h_menu, 0xF060, 0x0000)
+        user32.DrawMenuBar(hwnd)
+    except Exception:
+        pass
+
+
 SIMULATION_MODE = False
 
 
@@ -961,6 +984,7 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
     last_bucket = -1
     ctrl_c_notice = None
     ctrl_c_pressed = False
+    last_crit_btn = False
 
     def _redraw_live_view(elapsed_s, frame_ch, anim_t):
         import io
@@ -996,6 +1020,10 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
         while not worker_finished.is_set():
             try:
                 elapsed_now = time.time() - t0
+                cur_crit = bool(getattr(state, "critical_section", False))
+                if cur_crit != last_crit_btn:
+                    last_crit_btn = cur_crit
+                    set_console_close_enabled(not cur_crit)
                 cur_bucket = int(elapsed_now)
                 cur_phase_sig = (getattr(state, "critical_section", False), state.status_message, ctrl_c_notice)
                 current_len = len(state.logs)
@@ -1164,6 +1192,7 @@ def run_interactive_task(state, task_fn, title="Выполнение опера�
         if state.status == "cancelled":
             state.log("Операция прервана пользователем (Ctrl+C).", "warning")
     finally:
+        set_console_close_enabled(True)
         state._in_interactive_task = False
         flush_input_buffer()
 
@@ -1546,23 +1575,27 @@ def render_exit_screen(seconds=2, force_feedback=False):
     print(f"{margin}{frame_c}╚" + ("═" * inner) + f"╝{C_RESET}\n")
 
     if force_feedback:
-        for rem in range(int(seconds), 0, -1):
-            msg = f"Закрытие окна через {rem} сек..."
-            pad_m = " " * max(0, (W - len(msg)) // 2)
-            sys.stdout.write(f"\r{pad_m}{C_RED}{C_BOLD}{msg}{C_RESET}   ")
+        set_console_close_enabled(False)
+        try:
+            for rem in range(int(seconds), 0, -1):
+                msg = f"Закрытие окна через {rem} сек..."
+                pad_m = " " * max(0, (W - len(msg)) // 2)
+                sys.stdout.write(f"\r{pad_m}{C_RED}{C_BOLD}{msg}{C_RESET}   ")
+                sys.stdout.flush()
+                end_t = time.time() + 1.0
+                while time.time() < end_t:
+                    try:
+                        if os.name == "nt":
+                            import msvcrt
+                            while msvcrt.kbhit():
+                                msvcrt.getch()
+                        time.sleep(0.1)
+                    except KeyboardInterrupt:
+                        pass
+            sys.stdout.write("\n")
             sys.stdout.flush()
-            end_t = time.time() + 1.0
-            while time.time() < end_t:
-                try:
-                    if os.name == "nt":
-                        import msvcrt
-                        while msvcrt.kbhit():
-                            msvcrt.getch()
-                    time.sleep(0.1)
-                except KeyboardInterrupt:
-                    pass
-        sys.stdout.write("\n")
-        sys.stdout.flush()
+        finally:
+            set_console_close_enabled(True)
     else:
         sys.stdout.flush()
         try:
