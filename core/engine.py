@@ -1225,6 +1225,24 @@ def test_adb_connection():
     has_parrot_dir = (code_pdir == 0 and (out_pdir or "").strip() == "1")
     parrot_read_err = (rc_p1 != 0 or code_pdir != 0)
 
+    _inc_clean = fw_inc.strip()
+    if _inc_clean == "263924":
+        _ver_hint = "2.2.0"
+    elif _inc_clean == "262654":
+        _ver_hint = "2.1.4.2"
+    elif _inc_clean == "262042":
+        _ver_hint = "2.1.4.x"
+    elif _inc_clean == "262972":
+        _ver_hint = "2.1.4.5"
+    else:
+        _inc_digits = re.sub(r"\D+", "", _inc_clean)
+        if _inc_digits and int(_inc_digits) > 263924:
+            _ver_hint = "2.2.0+"
+        elif _inc_digits and int(_inc_digits) > 262654:
+            _ver_hint = "~2.1.4.5+"
+        else:
+            _ver_hint = "~2.1.4.x"
+
     if parrot_read_err:
         parrot_locked = True
         parrot_status_desc = "unknown"
@@ -1233,13 +1251,13 @@ def test_adb_connection():
     elif parrot_val == "true":
         parrot_locked = True
         parrot_status_desc = "locked"
-        fw_family = "Ветка ~2.1.4.5+ (Parrot отключаемый)"
-        STATE.log("🔒 Защита Parrot: ВКЛЮЧЕНА (ветка ~2.1.4.5+ под маской T1.0.0; ориентир: мини-значки обогрева лобового в климате внизу).", "warning")
+        fw_family = f"Ветка {_ver_hint} (Parrot отключаемый)"
+        STATE.log(f"🔒 Защита Parrot: ВКЛЮЧЕНА (ветка {_ver_hint}; для отключения нужен remount).", "warning")
     elif parrot_val == "false":
         parrot_locked = False
         parrot_status_desc = "disabled"
-        fw_family = "Ветка ~2.1.4.5+ (Parrot уже выключен)"
-        STATE.log("🔓 Защита Parrot: ВЫКЛЮЧЕНА (ветка ~2.1.4.5+, установка любых APK разрешена).", "success")
+        fw_family = f"Ветка {_ver_hint} (Parrot уже выключен)"
+        STATE.log(f"🔓 Защита Parrot: ВЫКЛЮЧЕНА (ветка {_ver_hint}, установка любых APK разрешена).", "success")
     elif has_parrot_dir:
         parrot_locked = True
         parrot_status_desc = "hardcoded"
@@ -1480,9 +1498,15 @@ def test_adb_connection():
         recommendation = "update_first"
         STATE.log("⚠️ ВЕРДИКТ: Постоянный ADB активен, но слот B пуст — remount заблокирован (защита от «клуба 93%»).", "warning")
         if parrot_status_desc == "hardcoded":
-            STATE.log("💡 Сначала обновитесь с флешки (2.1.4.2) или у ОД (2.2.0), не выключая ADB (проверьте флешкой)!", "info")
+            STATE.log("🔒 Защита Parrot вшита: обычные APK, ГТ и ADB-Toggle без remount не встанут.", "warning")
+            STATE.log("💡 Сначала обновитесь с флешки (2.1.4.2) или у ОД (2.2.0 / 2.2.0.1), не выключая ADB (проверьте флешкой)!", "info")
+        elif parrot_status_desc == "locked":
+            STATE.log("🔒 Защита Parrot ВКЛЮЧЕНА: обычные APK, ГТ и ADB-Toggle без remount не встанут.", "warning")
+            STATE.log("💡 Сначала обновитесь у ОД до 2.2.0 / 2.2.0.1, не выключая ADB (проверьте флешкой)!", "info")
         else:
             STATE.log("💡 Можно ставить базовый GeelyTune и обычные APK (без Нижней панели и GMB до обновления).", "info")
+            if not toggle_installed:
+                STATE.log("💡 ADB-Toggle не установлен — перед поездкой к ОД проверьте флешкой, что ADB включён.", "warning")
         STATE.set_status("success", "Диагностика завершена (обнаружен риск «клуба 93%»)")
     elif needs_unlock:
         recommendation = "quick_unlock"
@@ -1833,8 +1857,8 @@ def safe_remount(timeout=15):
         free_gb = info["free_bytes"] / gb
         est_gb = info["est_scratch_bytes"] / gb
         STATE.log(f"[!] СТОП! REMOUNT ЗАБЛОКИРОВАН: слот B пуст (свободно {free_gb:.1f} ГБ, scratch откусит ~{est_gb:.1f} ГБ -> клуб 93%).", "error")
-        STATE.log("Постоянный ADB открыт! На 2.1.4.5+ базовый GeelyTune (без Нижней панели и GMB) работает БЕЗ remount.", "success")
-        STATE.log("Дальше: обновитесь с флешки до 2.1.4.2 ИЛИ у ОД до 2.2.0 (проверьте флешкой, что ADB в ГТ включён).", "warning")
+        STATE.log("Постоянный ADB открыт! Если Parrot не блокирует — базовый GeelyTune (без Нижней панели и GMB) работает БЕЗ remount.", "success")
+        STATE.log("Дальше: обновитесь до 2.2.0 / 2.2.0.1 (проверьте флешкой, что ADB включён).", "warning")
         STATE.set_error(
             "СТОП! REMOUNT ЗАБЛОКИРОВАН (ЗАЩИТА ОТ «КЛУБА 93%»)",
             (
@@ -1844,8 +1868,8 @@ def safe_remount(timeout=15):
             ),
             [
                 "Постоянный ADB уже открыт (если вы шли через Пункт [1]) — память super не тронута.",
-                "На прошивках 2.1.4.5+ сам GeelyTune (без Нижней панели и GMB) и обычные APK работают БЕЗ remount.",
-                "Что сделать дальше: обновитесь с флешки до 2.1.4.2 ИЛИ съездите к дилеру на 2.2.0 (не выключая ADB в настройках GeelyTune — перед визитом проверьте флешкой в USB: если не определяется, значит ADB включён!).",
+                "Если Parrot уже выключен/отсутствует (2.1.4.5+ / 2.2.0) — базовый GeelyTune (без Нижней панели и GMB) и обычные APK работают БЕЗ remount. Если Parrot блокирует — APK до обновления не встанут.",
+                "Что сделать дальше: съездите к дилеру на 2.2.0 / 2.2.0.1 (или 2.1.4.2, если у вас старее), не выключая ADB — перед визитом проверьте флешкой в USB: если не определяется, значит ADB включён!",
                 "После обновления (когда оба слота будут заполнены) запустите Пункт [2] — тогда remount и установка компонентов пройдут безопасно.",
             ],
             raw="blocked_club93_risk",

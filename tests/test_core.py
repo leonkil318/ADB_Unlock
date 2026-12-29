@@ -415,6 +415,64 @@ class TuiSimulatorE2ETests(unittest.TestCase):
         self.assertIn("Идёт запись в память ГУ", out)
         self.assertIn("ОПЕРАЦИЯ УСПЕШНО ЗАВЕРШЕНА", out)
 
+    def test_virgin_2142_parrot_locked_blocks_gt_and_labels_branch(self):
+        lpdump_virgin = simulator.make_lpdump(21.0, 8.95, 0.0, 0.0)
+
+        def fake_run(args, timeout=30):
+            cmd = " ".join(args)
+            if args == ["devices"]:
+                return 0, "List of devices attached\nTEST0000\tdevice\n", ""
+            if args == ["get-state"]:
+                return 0, "device", ""
+            if "ro.build.version.incremental" in cmd:
+                return 0, "262654", ""
+            if "ro.build.version.release" in cmd:
+                return 0, "11", ""
+            if "ro.product.device" in cmd:
+                return 0, "antora1000_p145_eu", ""
+            if "ro.product.model" in cmd:
+                return 0, "Geely EX5", ""
+            if "ro.vendor.ecarx.app_verify" in cmd:
+                return 0, "true", ""
+            if "/system/etc/security/parrot" in cmd:
+                return 0, "1", ""
+            if "getenforce" in cmd:
+                return 0, "selinux=Permissive\nbtype=userdebug\ndbg=1", ""
+            if "pm list packages" in cmd:
+                return 0, "", ""
+            if "lpdump" in cmd:
+                return 0, lpdump_virgin, ""
+            if "df -h" in cmd:
+                return 0, "", ""
+            if "id -u" in cmd:
+                return 0, "0", ""
+            if "/dev/block/mapper/scratch" in cmd:
+                return 1, "", ""
+            return 0, "", ""
+
+        engine.STATE.device_serial = "TEST0000"
+        engine.STATE.device_state = "connected"
+        with patch.object(engine, "run_adb", side_effect=fake_run), \
+             patch.object(engine, "ensure_root", return_value=True):
+            res = engine.test_adb_connection()
+
+        self.assertTrue(res["ok"], f"Unexpected diag failure: {res}")
+        self.assertIn("2.1.4.2", res["os_info"])
+        self.assertNotIn("2.1.4.5+", res["os_info"])
+        self.assertEqual(res["parrot_status_desc"], "locked")
+        self.assertEqual(res["super_status"], "risk_virgin")
+        self.assertFalse(res["toggle_installed"])
+
+        fake_tty = _TtyStringIO()
+        with patch.object(sys, "stdout", fake_tty):
+            tui.render_diagnostic_card(engine.STATE)
+            tui.render_menu(engine.STATE)
+        out = fake_tty.getvalue()
+        self.assertIn("Parrot блокирует", out)
+        self.assertIn("ADB-Toggle не стоит", out)
+        self.assertNotIn("Открыть GeelyTune", out)
+        self.assertNotIn("Открыть магазин EX5 Apps", out)
+
 
 if __name__ == "__main__":
     unittest.main()

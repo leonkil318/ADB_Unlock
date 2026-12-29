@@ -568,7 +568,9 @@ def render_diagnostic_card(state):
         verdict_line = f"ВЕРДИКТ: {C_RED}Ошибка чтения ADB — проверьте кабель и повторите [3].{C_RESET}"
     elif t.get("super_status") == "risk_virgin":
         if t.get("parrot_status_desc") == "hardcoded":
-            verdict_line = f"ВЕРДИКТ: {C_YELLOW}ADB открыт — сначала обновитесь с флешки [F] или у ОД (2.2.0).{C_RESET}"
+            verdict_line = f"ВЕРДИКТ: {C_YELLOW}Parrot блокирует — сначала обновитесь ([F] или ОД 2.2.0+).{C_RESET}"
+        elif t.get("parrot_status_desc") == "locked":
+            verdict_line = f"ВЕРДИКТ: {C_YELLOW}Parrot блокирует APK — сначала обновитесь у ОД (2.2.0 / 2.2.0.1).{C_RESET}"
         else:
             verdict_line = f"ВЕРДИКТ: {C_YELLOW}Только базовый ГТ / APK — remount заблокирован (слот B пустой).{C_RESET}"
     elif t.get("needs_unlock"):
@@ -629,13 +631,21 @@ def render_menu(state, classic_mode=False):
     help_badge = f"{C_GREEN}[ВКЛ]{C_RESET}" if is_startup_help_enabled() else f"{C_GRAY}[ВЫКЛ]{C_RESET}"
 
     if connected and is_virgin:
+        parrot_blocks = (p_desc in ("hardcoded", "locked"))
         print_menu_item(f"{C_YELLOW}{C_BOLD}[!] Слот B пустой (0 ГБ): remount заблокирован во избежание «клуба 93%».{C_RESET}")
-        if is_213:
-            print_menu_item(f"    {C_WHITE}Постоянный ADB открыт. Сначала обновитесь с флешки (2.1.4.2) или у ОД (2.2.0)!{C_RESET}")
+        if parrot_blocks:
+            if is_213:
+                print_menu_item(f"    {C_WHITE}Parrot блокирует APK. Сначала обновитесь с флешки (2.1.4.2) или у ОД (2.2.0+)!{C_RESET}")
+            else:
+                print_menu_item(f"    {C_WHITE}Parrot блокирует APK/ГТ без remount. Сначала обновитесь у ОД (2.2.0 / 2.2.0.1)!{C_RESET}")
+            if not t.get("toggle_installed"):
+                print_menu_item(f"    {C_YELLOW}ADB-Toggle не стоит — НЕ выключайте ADB (проверка: флешка в USB не видна).{C_RESET}")
             print_menu_item(f"{C_GREEN}{C_BOLD}[Enter / 1] Проверить статус ГУ (Диагностика){C_RESET}")
             print_menu_item(f"{C_WHITE}[2]{C_RESET} Перезапустить службу ADB / переподключить USB")
         else:
             print_menu_item(f"    {C_WHITE}Ставьте только базовый GeelyTune / APK (БЕЗ Нижней панели и GMB до обновы!).{C_RESET}")
+            if not t.get("toggle_installed"):
+                print_menu_item(f"    {C_YELLOW}ADB-Toggle не стоит — перед ОД проверьте флешкой, что ADB включён.{C_RESET}")
             print_menu_item(f"{C_GREEN}{C_BOLD}[Enter / 1] Открыть GeelyTune в браузере (только сам ГТ, без панели/GMB){C_RESET}")
             if not t.get("verifier_active"):
                 print_menu_item(f"{C_CYAN}[2] Открыть магазин EX5 Apps (установка обычных APK){C_RESET}")

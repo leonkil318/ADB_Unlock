@@ -682,11 +682,12 @@ def main():
         lt = getattr(STATE, "last_test", None) or {}
         is_virgin = (lt.get("super_status") == "risk_virgin")
         is_213 = (lt.get("parrot_status_desc") == "hardcoded")
+        parrot_blocks = (lt.get("parrot_status_desc") in ("hardcoded", "locked"))
         elig_fw = bool(lt.get("eligible_fw2142"))
 
         if connected and is_virgin:
             f_opt = "F, " if elig_fw else ""
-            if is_213:
+            if parrot_blocks:
                 prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (Проверить статус) или выберите [2, {f_opt}S, ?, 0] > {C_RESET}"
             elif not lt.get("verifier_active"):
                 prompt_str = f"\n{C_GREEN}{C_BOLD}Нажмите Enter (GeelyTune без панели/GMB) или выберите [2-4, {f_opt}S, ?, 0] > {C_RESET}"
@@ -757,8 +758,8 @@ def main():
             break
 
         if connected and (lt.get("super_status") == "risk_virgin"):
-            is_213 = (lt.get("parrot_status_desc") == "hardcoded")
-            if is_213:
+            parrot_blocks = (lt.get("parrot_status_desc") in ("hardcoded", "locked"))
+            if parrot_blocks:
                 if choice in ["", "1", "3"]:
                     play_sound("step")
                     run_interactive_task(STATE, test_adb_connection, "Диагностика связи и проверка статуса ГУ", auto_continue=True)
