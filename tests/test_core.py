@@ -473,6 +473,11 @@ class TuiSimulatorE2ETests(unittest.TestCase):
         self.assertNotIn("Открыть GeelyTune", out)
         self.assertNotIn("Открыть магазин EX5 Apps", out)
 
+    def test_fw_261323_mapping(self):
+        self.assertEqual(engine.get_fw_ver_hint("261323"), "2.1.3.3")
+        self.assertEqual(engine.format_fw_human("261323"), "261323 (2.1.3.3)")
+        self.assertEqual(engine.get_fw_ver_hint("260100"), "~2.1.3.x")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -80,6 +80,35 @@ def is_eligible_for_fw2142(product_device, fw_inc, super_status):
         return False
 
 
+KNOWN_FW_MAP = {
+    "263924": "2.2.0",
+    "262972": "2.1.4.5",
+    "262654": "2.1.4.2",
+    "262042": "2.1.4.x",
+    "261323": "2.1.3.3",
+    "260922": "2.1.3.4",
+    "260317": "2.1.3.x",
+}
+
+
+def get_fw_ver_hint(inc_str, unknown_early="~2.1.3.x"):
+    """Return short firmware branch label by ro.build.version.incremental."""
+    s = (inc_str or "").strip()
+    if s in KNOWN_FW_MAP:
+        return KNOWN_FW_MAP[s]
+    digits = re.sub(r"\D+", "", s)
+    if digits:
+        val = int(digits)
+        if val > 263924:
+            return "2.2.0+"
+        if val > 262654:
+            return "~2.1.4.5+"
+        if val >= 262042:
+            return "~2.1.4.x"
+        return unknown_early
+    return "~2.1.4.x"
+
+
 def verify_fw2142_file(file_path, progress_cb=None):
     """Stream-hash downloaded .7z or .zip archive and verify SHA256 against expected values."""
     import hashlib
@@ -1225,23 +1254,7 @@ def test_adb_connection():
     has_parrot_dir = (code_pdir == 0 and (out_pdir or "").strip() == "1")
     parrot_read_err = (rc_p1 != 0 or code_pdir != 0)
 
-    _inc_clean = fw_inc.strip()
-    if _inc_clean == "263924":
-        _ver_hint = "2.2.0"
-    elif _inc_clean == "262654":
-        _ver_hint = "2.1.4.2"
-    elif _inc_clean == "262042":
-        _ver_hint = "2.1.4.x"
-    elif _inc_clean == "262972":
-        _ver_hint = "2.1.4.5"
-    else:
-        _inc_digits = re.sub(r"\D+", "", _inc_clean)
-        if _inc_digits and int(_inc_digits) > 263924:
-            _ver_hint = "2.2.0+"
-        elif _inc_digits and int(_inc_digits) > 262654:
-            _ver_hint = "~2.1.4.5+"
-        else:
-            _ver_hint = "~2.1.4.x"
+    _ver_hint = get_fw_ver_hint(fw_inc)
 
     if parrot_read_err:
         parrot_locked = True
@@ -1330,6 +1343,22 @@ def test_adb_connection():
     toggle_installed = (not pkg_read_err) and any(pkg in toggle_out for pkg in ["com.yahooeu2k.ex5.adbtoggle", "com.geely.adbtoggle", "adbtoggle", "geelyadbtoggle"])
     gt_installed = (not pkg_read_err) and ("dev.mertsalov.geelytune" in toggle_out)
     gmb_pkg_installed = (not pkg_read_err) and ("dev.mertsalov.geelymediabridge" in toggle_out)
+    gt_version = ""
+    gmb_version = ""
+    if gt_installed or gmb_pkg_installed:
+        pkgs_q = []
+        if gt_installed:
+            pkgs_q.append("echo GT=$(dumpsys package dev.mertsalov.geelytune 2>/dev/null | grep -m1 versionName=)")
+        if gmb_pkg_installed:
+            pkgs_q.append("echo GMB=$(dumpsys package dev.mertsalov.geelymediabridge 2>/dev/null | grep -m1 versionName=)")
+        rc_pv, pv_out, _ = run_adb(["shell", "; ".join(pkgs_q)], timeout=5)
+        if rc_pv == 0 and pv_out:
+            m_gt = re.search(r"GT=.*versionName=([^\s]+)", pv_out)
+            if m_gt:
+                gt_version = m_gt.group(1).strip()
+            m_gmb = re.search(r"GMB=.*versionName=([^\s]+)", pv_out)
+            if m_gmb:
+                gmb_version = m_gmb.group(1).strip()
     if pkg_read_err:
         STATE.log("⚠️ Не удалось прочитать список пакетов (сбой связи ADB).", "warning")
     elif toggle_installed:
@@ -1461,7 +1490,7 @@ def test_adb_connection():
             scr_sz = scratch_df["size"] if scratch_df else f"~{super_info.get('scratch_bytes', 0) / (1024**3):.1f}G"
             done_items.append(f"scratch {scr_sz}")
     if gt_installed:
-        done_items.append("GeelyTune")
+        done_items.append(f"GeelyTune v{gt_version}" if gt_version else "GeelyTune")
     if gmc_status == "installed":
         done_items.append("GMC")
     elif gmc_status == "traces":
@@ -1469,7 +1498,7 @@ def test_adb_connection():
     if overlay_panel:
         done_items.append("Нижняя панель")
     if overlay_gmb or gmb_pkg_installed:
-        done_items.append("GMB")
+        done_items.append(f"GMB v{gmb_version}" if gmb_version else "GMB")
     if has_old_overlays:
         done_items.append("old-* от старой прошивки")
 
@@ -1532,6 +1561,8 @@ def test_adb_connection():
         "verifier_active": verifier_active,
         "toggle_installed": toggle_installed,
         "gt_installed": gt_installed,
+        "gt_version": gt_version,
+        "gmb_version": gmb_version,
         "gmc_status": gmc_status,
         "gmc_packages": gmc_packages,
         "overlay_panel": overlay_panel,
@@ -2511,24 +2542,14 @@ def format_fw_human(inc_str):
     s = (inc_str or "").strip()
     if not s:
         return "неизвестно"
-    known = {
-        "263924": "2.2.0",
-        "262654": "2.1.4.2",
-        "262042": "2.1.4.x",
-        "260922": "2.1.3.4",
-        "260317": "2.1.3.x",
-    }
-    if s in known:
-        return f"{s} ({known[s]})"
+    if s in KNOWN_FW_MAP:
+        return f"{s} ({KNOWN_FW_MAP[s]})"
     digits = re.sub(r"\D+", "", s)
     if digits:
-        val = int(digits)
-        if val > 263924:
-            return f"{s} (новее 2.2.0)"
-        if val > 262654:
-            return f"{s} (~2.1.4.5+)"
-        if val < 262654:
-            return f"{s} (~2.1.3 / ранняя)"
+        hint = get_fw_ver_hint(s, unknown_early="~2.1.3 / ранняя")
+        if hint == "2.2.0+":
+            hint = "новее 2.2.0"
+        return f"{s} ({hint})"
     return s
 
 
