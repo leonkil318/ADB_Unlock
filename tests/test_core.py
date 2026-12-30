@@ -551,6 +551,14 @@ class TuiSimulatorE2ETests(unittest.TestCase):
                 mock.patch.object(engine.time, "sleep"):
             self.assertTrue(engine.stop_adb_server())
 
+    def test_store_proxy_feature_cards_relative_and_scoped_selector(self):
+        import store_proxy
+
+        ov = store_proxy._build_overlay()
+        self.assertIn(".store-tile, .feature { position: relative !important;", ov)
+        self.assertIn('a.store-tile[href^="/apps/"], a.feature[href^="/apps/"]', ov)
+        self.assertNotIn("querySelectorAll('a[href^=\"/apps/\"]')", ov)
+
 
 if __name__ == "__main__":
     unittest.main()

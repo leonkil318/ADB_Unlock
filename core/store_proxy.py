@@ -532,9 +532,9 @@ QUEUE_MGR = _QueueManager()
 
 _OVERLAY_HTML = r"""
 <style>
-  .store-tile { position: relative !important; transition: box-shadow 0.15s ease, border-color 0.15s ease; }
-  .store-tile.gt-tile-selected { box-shadow: 0 0 0 2px #22c55e !important; border-color: #22c55e !important; }
-  .store-tile .tile-title { padding-right: 34px !important; }
+  .store-tile, .feature { position: relative !important; transition: box-shadow 0.15s ease, border-color 0.15s ease; }
+  .store-tile.gt-tile-selected, .feature.gt-tile-selected { box-shadow: 0 0 0 2px #22c55e !important; border-color: #22c55e !important; }
+  .store-tile .tile-title, .feature .feature-title { padding-right: 34px !important; }
   .gt-q-check {
     position: absolute; top: 10px; right: 10px; z-index: 6;
     width: 26px; height: 26px; padding: 0; border-radius: 7px;
@@ -657,7 +657,7 @@ _OVERLAY_HTML = r"""
     const missingIds = [];
     const cardMap = {};
     // 1. Index page cards (<a class="store-tile" href="/apps/123">)
-    document.querySelectorAll('a[href^="/apps/"]').forEach(a => {
+    document.querySelectorAll('a.store-tile[href^="/apps/"], a.feature[href^="/apps/"]').forEach(a => {
       const m = a.getAttribute("href").match(/^\/apps\/(\d+)/);
       if (!m || a.dataset.gtBound) return;
       a.dataset.gtBound = "1";
@@ -944,7 +944,7 @@ _OVERLAY_HTML = r"""
   }
 
   function syncCardsFromQueue(){
-    document.querySelectorAll('a[href^="/apps/"]').forEach(a => {
+    document.querySelectorAll('a.store-tile[href^="/apps/"], a.feature[href^="/apps/"]').forEach(a => {
       const m = a.getAttribute("href").match(/^\/apps\/(\d+)/);
       if (!m) return;
       const sel = inQ(m[1]);
