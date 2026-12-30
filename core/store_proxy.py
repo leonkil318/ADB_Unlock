@@ -24,6 +24,7 @@ import engine
 from sound import play_sound
 
 UPSTREAM_BASE = "https://ex5app.wingie.ru"
+STORE_USER_AGENT = "LeonKilInstaller"
 
 # Helpful Russian hints for apps with missing or vague descriptions on ex5app.wingie.ru
 EXTRA_DESCRIPTIONS = {
@@ -85,7 +86,7 @@ class _QueueManager:
             if app_id in self.size_cache:
                 return self.size_cache[app_id]
         try:
-            req = urllib.request.Request(f"{UPSTREAM_BASE}/apps/{app_id}/base.apk", method="HEAD", headers={"User-Agent": "Mozilla/5.0"})
+            req = urllib.request.Request(f"{UPSTREAM_BASE}/apps/{app_id}/base.apk", method="HEAD", headers={"User-Agent": STORE_USER_AGENT})
             resp = urllib.request.urlopen(req, timeout=8)
             sz = int(resp.headers.get("Content-Length") or 0)
             if sz > 0:
@@ -115,7 +116,7 @@ class _QueueManager:
                     sz = 0
                     for _ in range(2):
                         try:
-                            conn.request("HEAD", f"/apps/{i}/base.apk", headers={"User-Agent": "Mozilla/5.0", "Connection": "keep-alive"})
+                            conn.request("HEAD", f"/apps/{i}/base.apk", headers={"User-Agent": STORE_USER_AGENT, "Connection": "keep-alive"})
                             resp = conn.getresponse()
                             resp.read()
                             sz = int(resp.getheader("Content-Length") or 0)
@@ -264,7 +265,7 @@ class _QueueManager:
     def _fetch_app_meta(self, app_id):
         """Fetches /apps/<id> HTML and parses embedded store-app-data JSON."""
         url = f"{UPSTREAM_BASE}/apps/{app_id}"
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": STORE_USER_AGENT})
         html = urllib.request.urlopen(req, timeout=15).read().decode("utf-8", errors="replace")
         m = re.search(r'<script[^>]*id=["\']store-app-data["\'][^>]*>(.*?)</script>', html, re.S)
         if not m:
@@ -305,7 +306,7 @@ class _QueueManager:
                 return None, "Отменено пользователем"
             try:
                 self._update_item(idx, state="downloading", progress=0, detail=f"Скачивание (попытка {attempt}/3)...")
-                req = urllib.request.Request(apk_url, headers={"User-Agent": "Mozilla/5.0"})
+                req = urllib.request.Request(apk_url, headers={"User-Agent": STORE_USER_AGENT})
                 resp = urllib.request.urlopen(req, timeout=25)
                 expected = int(resp.headers.get("Content-Length") or meta.get("size") or 0)
                 if expected > 0:
@@ -1107,7 +1108,7 @@ def prewarm_store(progress_cb=None):
             nonlocal conn
             for _ in range(2):
                 try:
-                    conn.request(method, path, headers={"User-Agent": "Mozilla/5.0", "Accept-Encoding": "identity", "Connection": "keep-alive"})
+                    conn.request(method, path, headers={"User-Agent": STORE_USER_AGENT, "Accept-Encoding": "identity", "Connection": "keep-alive"})
                     resp = conn.getresponse()
                     data = resp.read()
                     return resp.status, resp.getheader("Content-Type", "application/octet-stream"), resp.getheader("Content-Length"), data
@@ -1211,7 +1212,7 @@ class _StoreProxyHandler(BaseHTTPRequestHandler):
                 with _UPSTREAM_SEM:
                     req = urllib.request.Request(
                         target_url,
-                        headers={"User-Agent": "Mozilla/5.0", "Accept-Encoding": "identity"},
+                        headers={"User-Agent": STORE_USER_AGENT, "Accept-Encoding": "identity"},
                     )
                     resp = urllib.request.urlopen(req, timeout=20)
                     ctype = resp.headers.get("Content-Type", "application/octet-stream")
@@ -1255,7 +1256,7 @@ class _StoreProxyHandler(BaseHTTPRequestHandler):
             fname_utf8 = urllib.parse.quote(f"{raw_name}_{app_id}.apk".replace("/", "_").replace("\\", "_"))
             apk_url = f"{UPSTREAM_BASE}/apps/{app_id}/base.apk"
             try:
-                req = urllib.request.Request(apk_url, headers={"User-Agent": "Mozilla/5.0"})
+                req = urllib.request.Request(apk_url, headers={"User-Agent": STORE_USER_AGENT})
                 resp = urllib.request.urlopen(req, timeout=30)
                 clen = resp.headers.get("Content-Length")
                 self.send_response(200)

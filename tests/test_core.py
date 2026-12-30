@@ -478,6 +478,15 @@ class TuiSimulatorE2ETests(unittest.TestCase):
         self.assertEqual(engine.format_fw_human("261323"), "261323 (2.1.3.3)")
         self.assertEqual(engine.get_fw_ver_hint("260100"), "~2.1.3.x")
 
+    def test_store_proxy_user_agent(self):
+        import store_proxy
+
+        self.assertEqual(store_proxy.STORE_USER_AGENT, "LeonKilInstaller")
+        with open(store_proxy.__file__, "r", encoding="utf-8") as f:
+            src = f.read()
+        self.assertNotIn('"Mozilla/5.0"', src)
+        self.assertGreaterEqual(src.count('"User-Agent": STORE_USER_AGENT'), 7)
+
 
 if __name__ == "__main__":
     unittest.main()
