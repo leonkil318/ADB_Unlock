@@ -26,6 +26,39 @@ from sound import play_sound
 UPSTREAM_BASE = "https://ex5app.wingie.ru"
 STORE_USER_AGENT = "LeonKilInstaller"
 
+
+def _open_url_with_retry(url, method="GET", timeout=15, attempts=4, backoff=0.35, cancel_cb=None):
+    """Open upstream URL with STORE_USER_AGENT and retries for transient TLS/network EOFs."""
+    last_err = None
+    for attempt in range(1, attempts + 1):
+        if cancel_cb and cancel_cb():
+            raise InterruptedError("Отменено пользователем")
+        try:
+            req = urllib.request.Request(
+                url,
+                method=method,
+                headers={"User-Agent": STORE_USER_AGENT, "Accept-Encoding": "identity"},
+            )
+            return urllib.request.urlopen(req, timeout=timeout)
+        except urllib.error.HTTPError as e:
+            if e.code < 500 or attempt >= attempts:
+                raise
+            last_err = e
+        except Exception as e:
+            last_err = e
+            if attempt >= attempts:
+                raise
+        delay = backoff * attempt
+        if cancel_cb:
+            end = time.time() + delay
+            while time.time() < end:
+                if cancel_cb():
+                    raise InterruptedError("Отменено пользователем")
+                time.sleep(0.05)
+        else:
+            time.sleep(delay)
+    raise last_err
+
 # Helpful Russian hints for apps with missing or vague descriptions on ex5app.wingie.ru
 EXTRA_DESCRIPTIONS = {
     "6": "Утилита от GSW для быстрого включения и удержания отладки по ADB прямо на ГУ.",
@@ -86,8 +119,7 @@ class _QueueManager:
             if app_id in self.size_cache:
                 return self.size_cache[app_id]
         try:
-            req = urllib.request.Request(f"{UPSTREAM_BASE}/apps/{app_id}/base.apk", method="HEAD", headers={"User-Agent": STORE_USER_AGENT})
-            resp = urllib.request.urlopen(req, timeout=8)
+            resp = _open_url_with_retry(f"{UPSTREAM_BASE}/apps/{app_id}/base.apk", method="HEAD", timeout=8, attempts=4, backoff=0.35)
             sz = int(resp.headers.get("Content-Length") or 0)
             if sz > 0:
                 with self.lock:
@@ -114,7 +146,7 @@ class _QueueManager:
                 conn = http.client.HTTPSConnection("ex5app.wingie.ru", timeout=6)
                 for i in missing:
                     sz = 0
-                    for _ in range(2):
+                    for attempt in range(4):
                         try:
                             conn.request("HEAD", f"/apps/{i}/base.apk", headers={"User-Agent": STORE_USER_AGENT, "Connection": "keep-alive"})
                             resp = conn.getresponse()
@@ -126,6 +158,8 @@ class _QueueManager:
                                 conn.close()
                             except Exception:
                                 pass
+                            if attempt < 3:
+                                time.sleep(0.25 * (attempt + 1))
                             conn = http.client.HTTPSConnection("ex5app.wingie.ru", timeout=6)
                     if sz > 0:
                         with self.lock:
@@ -262,11 +296,11 @@ class _QueueManager:
             if 0 <= idx < len(self.items):
                 self.items[idx].update(kwargs)
 
-    def _fetch_app_meta(self, app_id):
+    def _fetch_app_meta(self, app_id, cancel_cb=None):
         """Fetches /apps/<id> HTML and parses embedded store-app-data JSON."""
         url = f"{UPSTREAM_BASE}/apps/{app_id}"
-        req = urllib.request.Request(url, headers={"User-Agent": STORE_USER_AGENT})
-        html = urllib.request.urlopen(req, timeout=15).read().decode("utf-8", errors="replace")
+        resp = _open_url_with_retry(url, timeout=15, attempts=5, backoff=0.4, cancel_cb=cancel_cb)
+        html = resp.read().decode("utf-8", errors="replace")
         m = re.search(r'<script[^>]*id=["\']store-app-data["\'][^>]*>(.*?)</script>', html, re.S)
         if not m:
             return {"package": "", "apk_url": f"/apps/{app_id}/base.apk", "size": 0}
@@ -278,7 +312,10 @@ class _QueueManager:
         def _is_cancelled():
             return self.cancel_requested or (cancel_ev is not None and cancel_ev.is_set())
 
-        meta = self._fetch_app_meta(app_id)
+        try:
+            meta = self._fetch_app_meta(app_id, cancel_cb=_is_cancelled)
+        except InterruptedError:
+            return None, "Отменено пользователем"
         apk_rel = str(meta.get("apk_url") or f"/apps/{app_id}/base.apk")
         if apk_rel.startswith("http"):
             apk_url = apk_rel
@@ -306,8 +343,7 @@ class _QueueManager:
                 return None, "Отменено пользователем"
             try:
                 self._update_item(idx, state="downloading", progress=0, detail=f"Скачивание (попытка {attempt}/3)...")
-                req = urllib.request.Request(apk_url, headers={"User-Agent": STORE_USER_AGENT})
-                resp = urllib.request.urlopen(req, timeout=25)
+                resp = _open_url_with_retry(apk_url, timeout=25, attempts=3, backoff=0.4, cancel_cb=_is_cancelled)
                 expected = int(resp.headers.get("Content-Length") or meta.get("size") or 0)
                 if expected > 0:
                     self._update_item(idx, size_bytes=expected)
@@ -351,6 +387,8 @@ class _QueueManager:
                 os.replace(part_path, final_path)
                 self._update_item(idx, state="downloaded", progress=100, detail="Скачано и проверено, ждёт установки", _tmp_path=final_path)
                 return final_path, ""
+            except InterruptedError:
+                return None, "Отменено пользователем"
             except Exception as e:
                 if os.path.isfile(part_path):
                     try:
@@ -1106,7 +1144,7 @@ def prewarm_store(progress_cb=None):
 
         def _req(method, path):
             nonlocal conn
-            for _ in range(2):
+            for attempt in range(4):
                 try:
                     conn.request(method, path, headers={"User-Agent": STORE_USER_AGENT, "Accept-Encoding": "identity", "Connection": "keep-alive"})
                     resp = conn.getresponse()
@@ -1117,6 +1155,8 @@ def prewarm_store(progress_cb=None):
                         conn.close()
                     except Exception:
                         pass
+                    if attempt < 3:
+                        time.sleep(0.25 * (attempt + 1))
                     conn = http.client.HTTPSConnection("ex5app.wingie.ru", timeout=10)
             return 0, "", None, b""
 
@@ -1207,7 +1247,7 @@ class _StoreProxyHandler(BaseHTTPRequestHandler):
 
     def _fetch_upstream(self, target_url):
         last_err = None
-        for attempt in range(2):
+        for attempt in range(4):
             try:
                 with _UPSTREAM_SEM:
                     req = urllib.request.Request(
@@ -1218,12 +1258,15 @@ class _StoreProxyHandler(BaseHTTPRequestHandler):
                     ctype = resp.headers.get("Content-Type", "application/octet-stream")
                     raw = resp.read()
                     return resp.status, ctype, raw
-            except urllib.error.HTTPError:
-                raise
+            except urllib.error.HTTPError as e:
+                if e.code < 500 or attempt >= 3:
+                    raise
+                last_err = e
             except Exception as e:
                 last_err = e
-                if attempt == 0:
-                    time.sleep(0.15)
+                if attempt >= 3:
+                    raise
+            time.sleep(0.3 * (attempt + 1))
         raise last_err
 
     def do_GET(self):
@@ -1256,8 +1299,7 @@ class _StoreProxyHandler(BaseHTTPRequestHandler):
             fname_utf8 = urllib.parse.quote(f"{raw_name}_{app_id}.apk".replace("/", "_").replace("\\", "_"))
             apk_url = f"{UPSTREAM_BASE}/apps/{app_id}/base.apk"
             try:
-                req = urllib.request.Request(apk_url, headers={"User-Agent": STORE_USER_AGENT})
-                resp = urllib.request.urlopen(req, timeout=30)
+                resp = _open_url_with_retry(apk_url, timeout=30, attempts=4, backoff=0.4)
                 clen = resp.headers.get("Content-Length")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/vnd.android.package-archive")

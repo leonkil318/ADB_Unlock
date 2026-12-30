@@ -485,7 +485,35 @@ class TuiSimulatorE2ETests(unittest.TestCase):
         with open(store_proxy.__file__, "r", encoding="utf-8") as f:
             src = f.read()
         self.assertNotIn('"Mozilla/5.0"', src)
-        self.assertGreaterEqual(src.count('"User-Agent": STORE_USER_AGENT'), 7)
+        self.assertGreaterEqual(src.count('"User-Agent": STORE_USER_AGENT'), 3)
+        self.assertIn("def _open_url_with_retry(", src)
+
+    def test_fetch_app_meta_retries_on_ssl_eof(self):
+        import io
+        import ssl
+        import urllib.error
+        from unittest import mock
+        import store_proxy
+
+        calls = []
+
+        class _FakeResp(io.BytesIO):
+            pass
+
+        def _fake_urlopen(req, timeout=15):
+            calls.append(req.get_header("User-agent"))
+            if len(calls) < 3:
+                raise urllib.error.URLError(ssl.SSLEOFError(8, "EOF occurred in violation of protocol"))
+            html = '<script id="store-app-data">{"package":"ru.test.app","apk_url":"/apps/6/base.apk","size":123}</script>'
+            return _FakeResp(html.encode("utf-8"))
+
+        mgr = store_proxy._QueueManager()
+        with mock.patch.object(store_proxy.urllib.request, "urlopen", side_effect=_fake_urlopen), \
+                mock.patch.object(store_proxy.time, "sleep"):
+            meta = mgr._fetch_app_meta("6")
+        self.assertEqual(len(calls), 3)
+        self.assertTrue(all(ua == "LeonKilInstaller" for ua in calls))
+        self.assertEqual(meta["package"], "ru.test.app")
 
 
 if __name__ == "__main__":
