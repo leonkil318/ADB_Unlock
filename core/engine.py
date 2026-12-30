@@ -921,24 +921,68 @@ def kill_adb_processes():
         STATE.set_error(title, reason, steps, raw=stderr or stdout)
 
 
+def _is_adb_process_running():
+    """Returns True if an adb server/client process is still alive (best-effort)."""
+    try:
+        if STATE.os_name == "windows":
+            cf = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            res = subprocess.run(
+                ["tasklist", "/FI", "IMAGENAME eq adb.exe", "/NH"],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=4,
+                creationflags=cf,
+            )
+            return "adb.exe" in (res.stdout or "").lower()
+        res = subprocess.run(
+            ["pgrep", "-x", "adb"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=4,
+        )
+        return res.returncode == 0 and bool((res.stdout or "").strip())
+    except Exception:
+        return False
+
+
 def stop_adb_server():
     """Completely terminates ADB server processes so that the browser (WebUSB) can exclusively access the vehicle."""
     STATE.log("Останавливаем службу ADB для освобождения USB-разъёма...", "cmd")
+    cf = getattr(subprocess, "CREATE_NO_WINDOW", 0) if STATE.os_name == "windows" else 0
     try:
         if STATE.adb_path and os.path.isfile(STATE.adb_path):
-            subprocess.run([STATE.adb_path, "kill-server"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+            subprocess.run([STATE.adb_path, "kill-server"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5, creationflags=cf)
     except Exception:
         pass
     try:
         if STATE.os_name == "windows":
-            subprocess.run(["taskkill", "/F", "/IM", "adb.exe"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["taskkill", "/F", "/IM", "adb.exe"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5, creationflags=cf)
         else:
-            subprocess.run(["killall", "-9", "adb"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["killall", "-9", "adb"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+            subprocess.run(["pkill", "-9", "-x", "adb"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
     except Exception:
         pass
+    still_running = False
+    for _ in range(4):
+        if not _is_adb_process_running():
+            still_running = False
+            break
+        still_running = True
+        time.sleep(0.35)
+    else:
+        time.sleep(0.25)
+    if not still_running:
+        # Short grace delay so Windows/macOS releases the exclusive WinUSB/IOKit handle
+        time.sleep(0.35)
     STATE.device_state = "disconnected"
     STATE.device_serial = None
+    if still_running:
+        STATE.log("ВНИМАНИЕ: процесс adb ещё запущен (возможно, открыт от администратора или другим софтом). Закройте его вручную, иначе браузер не увидит ГУ.", "warning")
+        return False
     STATE.log("Фоновая служба ADB остановлена. USB-порт полностью передан браузеру.", "success")
+    return True
 
 
 def reclaim_adb_connection(retries=4, delay=0.8, force_usb_reset=False):

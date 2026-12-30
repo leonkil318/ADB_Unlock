@@ -236,22 +236,24 @@ def post_unlock_prompt():
 
     ans = safe_input(f"{C_CYAN}Выберите действие [1, 2, 0] > {C_RESET}", default="1").strip()
     if ans == "1":
-        print(f"\n{C_CYAN}Освобождаем USB-разъём (завершаем фоновые процессы adb.exe)...{C_RESET}")
-        stop_adb_server()
-        print(f"{C_GREEN}[OK] Служба ADB остановлена. Порт полностью свободен для браузера (WebUSB)!{C_RESET}")
-        webbrowser.open("https://install.geelytune.ru/")
-        print(f"{C_WHITE}В открывшейся вкладке нажмите «Подключить» и выберите ваш автомобиль.{C_RESET}")
-        time.sleep(2)
+        handle_browser_session(
+            "https://install.geelytune.ru/",
+            "GeelyTune (компоненты и помощник ГУ)",
+            is_geelytune=True,
+            auto_open=True,
+            skip_unlock_check=True,
+        )
     elif ans == "2":
         if is_early_parrot:
             run_parrot_trust_wizard()
         else:
-            print(f"\n{C_CYAN}Освобождаем USB-разъём (завершаем фоновые процессы adb.exe)...{C_RESET}")
-            stop_adb_server()
-            print(f"{C_GREEN}[OK] Служба ADB остановлена. Порт полностью свободен для браузера (WebUSB)!{C_RESET}")
-            webbrowser.open("https://ex5app.wingie.ru/")
-            print(f"{C_WHITE}В открывшейся вкладке нажмите «Подключить» и устанавливайте софт прямо из браузера.{C_RESET}")
-            time.sleep(2)
+            handle_browser_session(
+                "https://ex5app.wingie.ru/",
+                "Каталог приложений EX5 Apps (@wingus)",
+                is_geelytune=False,
+                auto_open=True,
+                skip_unlock_check=True,
+            )
 
 
 def run_parrot_trust_wizard():
@@ -328,25 +330,48 @@ def _ensure_unlocked_before_browser():
     return True
 
 
-def handle_browser_session(url, site_name, is_geelytune=False):
+def handle_browser_session(url, site_name, is_geelytune=False, auto_open=False, skip_unlock_check=False):
     """
     Handles launching a browser WebUSB tool, pausing ADB to free the USB port,
     and reliably reclaiming the ADB connection when the user returns.
     """
-    if not _ensure_unlocked_before_browser():
+    if not skip_unlock_check and not _ensure_unlocked_before_browser():
         return
     play_sound("step")
+    adb_stopped = True
     if not getattr(tui_mod, "SIMULATION_MODE", False):
-        stop_adb_server()
-    STATE.log(f"Служба ADB остановлена. Подготовка к {site_name}: {url}", "success")
+        adb_stopped = bool(stop_adb_server())
+    if adb_stopped:
+        STATE.log(f"Служба ADB остановлена. Подготовка к {site_name}: {url}", "success")
+    else:
+        STATE.log(f"Внимание: не удалось завершить процесс adb перед {site_name}!", "warning")
     render_browser_session_screen(url, site_name, is_geelytune=is_geelytune)
 
     site_label = "GeelyTune (ГТ)" if is_geelytune else site_name
+    adb_warn_msg = ""
+    if not adb_stopped:
+        adb_warn_msg = (
+            f"{C_YELLOW}{C_BOLD}[!] ВНИМАНИЕ: процесс adb всё ещё запущен (возможно, от администратора или из другой программы).{C_RESET}\n"
+            f"{C_YELLOW}    Закройте его в Диспетчере задач (adb.exe) / терминале, иначе браузер не увидит ГУ.{C_RESET}\n"
+        )
+        print(adb_warn_msg)
+
     browser_opened_msg = ""
+    if auto_open:
+        webbrowser.open(url)
+        STATE.log(f"Открыт сайт {site_name}: {url}", "info")
+        browser_opened_msg = (
+            f"{C_GREEN}[OK] Браузер открыт:{C_RESET} {url}\n"
+            f"{C_GRAY}Когда закончите работу на сайте, закройте вкладку (или нажмите «Отключиться») и выберите [2].{C_RESET}\n"
+        )
+        print(browser_opened_msg)
+
     first_draw = True
     while True:
         if not first_draw:
             render_browser_session_screen(url, site_name, is_geelytune=is_geelytune)
+            if adb_warn_msg:
+                print(adb_warn_msg)
             if browser_opened_msg:
                 print(browser_opened_msg)
         first_draw = False

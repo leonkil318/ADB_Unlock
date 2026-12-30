@@ -515,6 +515,42 @@ class TuiSimulatorE2ETests(unittest.TestCase):
         self.assertTrue(all(ua == "LeonKilInstaller" for ua in calls))
         self.assertEqual(meta["package"], "ru.test.app")
 
+    def test_post_unlock_prompt_holds_browser_session_for_gt_and_store(self):
+        from unittest import mock
+        import main as app_main
+
+        for choice, expected_url, expected_gt in (
+            ("1", "https://install.geelytune.ru/", True),
+            ("2", "https://ex5app.wingie.ru/", False),
+        ):
+            with mock.patch.object(app_main, "clear_screen"), \
+                    mock.patch.object(app_main, "print_banner"), \
+                    mock.patch.object(app_main, "safe_input", return_value=choice), \
+                    mock.patch.object(app_main, "handle_browser_session") as mock_bs, \
+                    mock.patch.object(app_main, "stop_adb_server") as mock_stop, \
+                    mock.patch.object(app_main.webbrowser, "open") as mock_open:
+                app_main.STATE.last_test = {"parrot_status_desc": "off"}
+                app_main.post_unlock_prompt()
+            mock_stop.assert_not_called()
+            mock_open.assert_not_called()
+            mock_bs.assert_called_once()
+            args, kwargs = mock_bs.call_args
+            self.assertEqual(args[0], expected_url)
+            self.assertEqual(kwargs.get("is_geelytune"), expected_gt)
+            self.assertTrue(kwargs.get("auto_open"))
+            self.assertTrue(kwargs.get("skip_unlock_check"))
+
+    def test_stop_adb_server_returns_false_when_adb_still_running(self):
+        from unittest import mock
+        with mock.patch.object(engine.subprocess, "run"), \
+                mock.patch.object(engine, "_is_adb_process_running", return_value=True), \
+                mock.patch.object(engine.time, "sleep"):
+            self.assertFalse(engine.stop_adb_server())
+        with mock.patch.object(engine.subprocess, "run"), \
+                mock.patch.object(engine, "_is_adb_process_running", return_value=False), \
+                mock.patch.object(engine.time, "sleep"):
+            self.assertTrue(engine.stop_adb_server())
+
 
 if __name__ == "__main__":
     unittest.main()
