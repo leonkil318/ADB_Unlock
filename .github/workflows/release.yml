@@ -167,12 +167,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*
-          tag_name: ${{ github.ref_name == 'main' && 'v4.2' || github.ref_name }}
-          name: Geely Unlock Master (${{ github.ref_name }})
+          tag_name: ${{ github.ref_name == 'main' && 'v4.2.1' || github.ref_name }}
+          name: Geely Unlock Master (${{ github.ref_name == 'main' && 'v4.2.1' || github.ref_name }})
           draft: false
           prerelease: false
           body: |
-            ### Geely Unlock Master (${{ github.ref_name }})
+            ### Geely Unlock Master (${{ github.ref_name == 'main' && 'v4.2.1' || github.ref_name }})
 
             > ⚠️ **Важно перед запуском:**
             > * **Первичное открытие ADB работает ТОЛЬКО по перемычке** (на прошивках до `2.2.0`; на `2.2.0` с завода перемычка закрыта).
@@ -186,12 +186,12 @@ jobs:
 
             ---
 
-            #### ✨ Что нового в `v4.2`:
-            * **«Липкая» защита от дурака во время записи (`Ctrl+C` и буфер ввода):** при записи в ГУ интерфейс ждёт безопасного завершения команды (не отпуская даже по повторному `Ctrl+C`) и очищает буфер клавиатуры перед возвратом в меню.
-            * **Новый адрес GeelyTune (`https://install.geelytune.ru/`)** и честная финальная проверка разблокировки (`ADB-Toggle` + `Parrot` + `AutoInstallVerifier`).
-            * **Безопасная отмена в магазине EX5 Apps:** дожидается завершения потока и очищает `.part`-файлы.
-            * **Усиленная защита `safe_remount()` (default-deny):** блокирует `remount` при пустом слоте B, ошибке `lpdump` или неполных размерах слотов, плюс строгая проверка ошибок чтения ADB и нескольких устройств.
-            * **Встроенный режим диагностики `[D]` / `--diag` (Только чтение)** и **встроенный тренажёр**.
+            #### ✨ Что нового в `v4.2.1`:
+            * **Надёжная передача USB в браузер (`WebUSB`):** переход в `GeelyTune` / `EX5 Apps` после анлока удерживает сессию ожидания и не перезапускает `adb` через 2 сек; `stop_adb_server()` проверяет реальное завершение процесса `adb`.
+            * **Магазин `EX5 Apps`:** `User-Agent: LeonKilInstaller`, авто-ретраи при обрывах TLS (`SSLEOFError`), корректные чекбоксы на закреплённых карточках `.feature` и реальная анимация **Geely EX5 EM-i** с вращающимися дисками на экране прогрева.
+            * **«Липкая» защита от дурака (`Ctrl+C` и буфер ввода)**, честная финальная проверка разблокировки и безопасная отмена скачивания в магазине.
+            * **Усиленная защита `safe_remount()` (default-deny)** и **встроенный режим диагностики `[D]` / `--diag`** (`261323 (2.1.3.3)`, версии `GT` / `GMB`, инспектор слоёв) + **встроенный тренажёр**.
+            * **Новый адрес GeelyTune:** `https://install.geelytune.ru/`.
 
   build_macos:
     name: Build macOS (parallel, non-blocking)
@@ -271,4 +271,4 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist_macos/GeelyUnlock-macOS
-          tag_name: ${{ github.ref_name == 'main' && 'v4.2' || github.ref_name }}
+          tag_name: ${{ github.ref_name == 'main' && 'v4.2.1' || github.ref_name }}

@@ -306,7 +306,7 @@ def print_banner(W=None):
     top = f"{C_CYAN}╔" + ("═" * inner) + f"╗{C_RESET}"
     bot = f"{C_CYAN}╚" + ("═" * inner) + f"╝{C_RESET}"
 
-    t1 = "GEELY UNLOCK MASTER  v4.2"
+    t1 = "GEELY UNLOCK MASTER  v4.2.1"
     t2 = "Flyme Auto / Ecarx Service Terminal • EX5 EM-i / X80 / Universal"
 
     def center_line(text, color):
@@ -332,7 +332,7 @@ def print_banner_decrypt(W=None):
     if W is None:
         W = get_terminal_width()
     inner = W - 2
-    target = "GEELY UNLOCK MASTER  v4.2"
+    target = "GEELY UNLOCK MASTER  v4.2.1"
     glyphs = "0123456789ABCDEF#$*+/"
     top = f"{C_CYAN}╔" + ("═" * inner) + f"╗{C_RESET}"
     bot = f"{C_CYAN}╚" + ("═" * inner) + f"╝{C_RESET}"
